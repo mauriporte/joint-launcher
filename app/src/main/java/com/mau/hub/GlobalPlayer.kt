@@ -117,7 +117,7 @@ internal object GlobalPlayer {
         Thread { try { runCatching { refresh(c) } } finally { done?.finish() } }.start()
 
     // every device's row added straight into the widget: no inner list, so nothing scrolls and every button shows (Mau, 29/11)
-    private fun views(c: Context, rows: List<Row>) = RemoteViews(c.packageName, R.layout.gp_widget).apply {
+    fun views(c: Context, rows: List<Row>) = RemoteViews(c.packageName, R.layout.gp_widget).apply {
         val es = es(c)
         setTextViewText(R.id.gp_title, if (es) "Reproductor global" else "Global Player")
         setTextViewText(R.id.gp_empty, if (es) "Nada en reproducción" else "Nothing playing")

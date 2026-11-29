@@ -99,6 +99,10 @@ class Dashboard(private val a: MainActivity) {
         override fun run() {
             if (!isOpen) return
             if (tick % POLL == 0) bg("states", ::refresh)
+            if (panel?.optString("kind") == "globalplayer") { // its live states; a drawer opened there shows at once
+                if (tick % 4 == 0) bg("panel", ::loadPanel)
+                if (GlobalPlayer.openDrawers(a) != gpDrawers) view.invalidate()
+            }
             if (tick % CAM_POLL == 0) { bg("cams", ::cameras); if (panel?.optString("kind") == "security") bg("panel", ::loadPanel) }
             if (tick % CAL_POLL == 0 || (calFail && tick % 30 == 0)) bg("events", ::readEvents)
             if (tick % CAL_POLL == 0) bg("notes", ::readNotes)
@@ -235,6 +239,28 @@ class Dashboard(private val a: MainActivity) {
         }
     }
 
+    // the Global Player panel: GlobalPlayer's RemoteViews applied into a scrolling view over the drawn panel
+    private var gpHost: android.widget.ScrollView? = null
+    @Volatile private var gpRows: List<GlobalPlayer.Row>? = null
+    private var gpShown: List<GlobalPlayer.Row>? = null
+    private var gpDrawers: Set<String>? = null
+
+    private fun placeGp(box: RectF?) = view.post {
+        if (box == null || !isOpen) { gpHost?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }; gpHost = null; gpShown = null; gpDrawers = null; return@post }
+        val d = view.resources.displayMetrics.density
+        val host = gpHost ?: android.widget.ScrollView(a).also { gpHost = it
+            (view.parent as android.view.ViewGroup).addView(it, android.widget.FrameLayout.LayoutParams(0, 0)) }
+        (host.layoutParams as android.widget.FrameLayout.LayoutParams).let { lp ->
+            val l = (box.left * d).roundToInt(); val t = (box.top * d).roundToInt(); val w = (box.width() * d).roundToInt(); val h = (box.height() * d).roundToInt()
+            if (lp.leftMargin != l || lp.topMargin != t || lp.width != w || lp.height != h) { lp.leftMargin = l; lp.topMargin = t; lp.width = w; lp.height = h; host.layoutParams = lp }
+        }
+        val rows = gpRows ?: return@post
+        val drawers = GlobalPlayer.openDrawers(a)
+        if (rows !== gpShown || drawers != gpDrawers) { gpShown = rows; gpDrawers = drawers
+            runCatching { host.removeAllViews(); host.addView(GlobalPlayer.views(a, rows).apply(a, host)) }
+        }
+    }
+
     /** No screen any more: the pages stop streaming. */
     private fun dropScreen() = placeScreens(emptyList(), null)
 
@@ -246,6 +272,7 @@ class Dashboard(private val a: MainActivity) {
     }
 
     private fun loadPanel() {
+        if (panel?.optString("kind") == "globalplayer") { gpRows = GlobalPlayer.read(a); view.post { gpShown = null; view.invalidate() }; return }
         val sv = panel ?: return
         if (sv.optString("kind") == "notes") { readNotes(); return }
         val d = mutableMapOf<String, Any>()
@@ -634,6 +661,8 @@ class Dashboard(private val a: MainActivity) {
         hit(w - pad - 34, pad - 8, 40f, 40f) { panel = null; view.invalidate() }
         // the content leaves a strip on the right for the scrollbar: the live screens take every touch on them, so it's how to scroll
         val bx = px + pad; val by = pad + th + 12; val bw = pw - 2 * pad - SCROLLBAR; val bh = h - by - pad
+        // Global Player: the widget's own rows and buttons (same code, same Joint Remote reads), laid over the panel
+        if (kind == "globalplayer") { placeGp(RectF(bx, by, bx + bw + SCROLLBAR, by + bh)); return } else if (gpHost != null) placeGp(null)
         val rows = mutableListOf<Row>()
         fun head(label: String) = rows.add(Row(22f, { cv, x, y, _, _ -> text(cv, label.uppercase(), 11f, rgba("#8a8a8e"), x, y + 6, bold = true) }))
         fun note(label: String) = rows.add(Row(36f, { cv, x, y, ww, _ -> text(cv, label, 13f, rgba("#8a8a8e"), x, y + 2, ww, 2) }))
@@ -861,7 +890,7 @@ class Dashboard(private val a: MainActivity) {
                 ring(c, mx, PAD + 4, mw, mh, mh / 2, 1.5f, rgba(ACCENT))
                 text(c, msg, 13f, rgba(ACCENT), mx + 14, PAD + 4 + (mh - textH(msg, 13f, true)) / 2, bold = true)
             }
-            if (panel != null) drawPanel(c, w, h) else if (webs.isNotEmpty()) dropScreen() // posted, not during the draw
+            if (panel != null) drawPanel(c, w, h) else { if (webs.isNotEmpty()) dropScreen(); if (gpHost != null) placeGp(null) } // posted, not during the draw
             c.restore()
         }
 
@@ -1001,6 +1030,7 @@ class Dashboard(private val a: MainActivity) {
                 "lists" -> sv.optJSONArray("lists").objs().sumOf { num(it.optString("entity")) }.toInt().let { "$it pending" to (it > 0) }
                 "notifications" -> num(sv.optString("list")).toInt().let { "$it unread" to (it > 0) }
                 "notes" -> notes?.get(sv.optString("folder"))?.let { "$it notes" to true } ?: ("…" to false)
+                "globalplayer" -> "Joint Remote" to true
                 else -> {
                     val apps = sv.optJSONArray("apps").objs()
                     if (states.isEmpty()) return "…" to false
