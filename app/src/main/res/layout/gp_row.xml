@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- one device: controls on the LEFT (Mau is left-handed), then name · app and the title, the real state at the end;
-     under it, projectM's buttons where it runs -->
+     under it, projectM's buttons where it runs, and Open Flux Music / Open projectM where installed -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
     android:background="@drawable/gp_btn" android:padding="8dp">
@@ -22,5 +22,10 @@
         <TextView android:id="@+id/gp_vis_prev" style="@style/GpVis" />
         <TextView android:id="@+id/gp_vis_next" style="@style/GpVis" />
         <TextView android:id="@+id/gp_vis_lock" style="@style/GpVis" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/gp_open" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" android:gravity="center_vertical">
+        <TextView android:id="@+id/gp_open_music" style="@style/GpVis" />
+        <TextView android:id="@+id/gp_open_pm" style="@style/GpVis" />
     </LinearLayout>
 </LinearLayout>

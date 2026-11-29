@@ -92,7 +92,8 @@ internal object GlobalPlayer {
 
     /** One device; [id] is null for the "Joint Remote not available" line. */
     data class Row(val id: String?, val name: String, val app: String?, val title: String?, val artist: String?,
-                   val playing: Boolean, val projectm: Boolean, val visLocked: Boolean)
+                   val playing: Boolean, val projectm: Boolean, val visLocked: Boolean,
+                   val active: Boolean = true, val hasMusic: Boolean = false, val hasPm: Boolean = false)
 
     fun es(c: Context) = c.getSharedPreferences("hub", Context.MODE_PRIVATE).getString("lang", "auto")
         .let { if (it == "en" || it == "es") it == "es" else java.util.Locale.getDefault().language == "es" }
@@ -107,7 +108,7 @@ internal object GlobalPlayer {
         m.notifyAppWidgetViewDataChanged(m.getAppWidgetIds(ComponentName(c, GlobalPlayerWidget::class.java)), R.id.gp_list)
     }
 
-    /** Devices playing or paused, in Joint Remote's order; a single "not available" line when the query fails. */
+    /** Devices playing or paused, plus idle ones with Flux Music or projectM to open, in Joint Remote's order; a single "not available" line when the query fails. */
     fun read(c: Context): List<Row> = try {
         c.contentResolver.query(URI, null, null, null, null)!!.use { cur ->
             fun s(col: String) = cur.getColumnIndex(col).takeIf { it >= 0 && !cur.isNull(it) }?.let(cur::getString)
@@ -115,9 +116,11 @@ internal object GlobalPlayer {
             buildList {
                 while (cur.moveToNext()) {
                     val state = s("state") ?: continue
-                    if (state !in SHOWN) continue
+                    val music = n("has_flux_music") == 1; val pm = n("has_projectm") == 1 // contract v3
+                    // playing or paused: the whole line; idle but answering: only its Open buttons (Mau: "for every device")
+                    if (state !in SHOWN && (state == "offline" || !(music || pm))) continue
                     add(Row(s("id") ?: continue, s("name") ?: "?", s("app"), s("title"), s("artist"),
-                        state != "paused", n("projectm") == 1, n("vis_locked") == 1))
+                        state != "paused", n("projectm") == 1, n("vis_locked") == 1, state in SHOWN, music, pm))
                 }
             }
         }
@@ -129,16 +132,23 @@ internal object GlobalPlayer {
         val es = es(c)
         setTextViewText(R.id.gp_device, listOfNotNull(r.name, r.app?.substringAfterLast('.')?.takeIf { r.id != null }).joinToString(" · "))
         setTextViewText(R.id.gp_song, listOfNotNull(r.title, r.artist).joinToString(" — "))
-        val controls = if (r.id == null) View.GONE else View.VISIBLE
+        val controls = if (r.id == null || !r.active) View.GONE else View.VISIBLE
         listOf(R.id.gp_prev, R.id.gp_play, R.id.gp_next, R.id.gp_state).forEach { setViewVisibility(it, controls) }
         setViewVisibility(R.id.gp_vis, if (r.projectm) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.gp_open, if (r.hasMusic || r.hasPm) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.gp_open_music, if (r.hasMusic) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.gp_open_pm, if (r.hasPm) View.VISIBLE else View.GONE)
         if (r.id == null) return@apply
+        fun on(view: Int, cmd: String) = setOnClickFillInIntent(view, Intent().putExtra("device", r.id).putExtra("cmd", cmd))
+        setTextViewText(R.id.gp_open_music, if (es) "Abrir Flux Music" else "Open Flux Music")
+        setTextViewText(R.id.gp_open_pm, if (es) "Abrir projectM" else "Open projectM")
+        on(R.id.gp_open_music, "launch_flux_music"); on(R.id.gp_open_pm, "launch_projectm")
+        if (!r.active) return@apply
         // the button does the real next step; the small icon at the end says what it's really doing now
         setImageViewResource(R.id.gp_play, if (r.playing) R.drawable.ic_pause else R.drawable.ic_play)
         setInt(R.id.gp_play, "setColorFilter", ACCENT)
         setImageViewResource(R.id.gp_state, if (r.playing) R.drawable.ic_play else R.drawable.ic_pause)
         setInt(R.id.gp_state, "setColorFilter", 0xFF8A8A8E.toInt())
-        fun on(view: Int, cmd: String) = setOnClickFillInIntent(view, Intent().putExtra("device", r.id).putExtra("cmd", cmd))
         on(R.id.gp_prev, "previous"); on(R.id.gp_next, "next"); on(R.id.gp_play, if (r.playing) "pause" else "play")
         setTextViewText(R.id.gp_vis_prev, if (es) "Vis anterior" else "Previous vis")
         setTextViewText(R.id.gp_vis_next, if (es) "Vis siguiente" else "Next vis")
