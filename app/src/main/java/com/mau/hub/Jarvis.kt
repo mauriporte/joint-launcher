@@ -35,14 +35,18 @@ import java.net.URI
 import java.net.URL
 
 /**
- * Talking to Jarvis (the owner's assistant in Home Assistant) from two home-screen widgets: "Chat with Jarvis" opens a small
- * text chat, "Voice to Jarvis" records a voice message and sends it. HA's standard APIs only, with the device's own
+ * Talking to the owner's assistants in Home Assistant (Luna and Jarvis, a pair of widgets each): "Chat with …" opens a small
+ * text chat, "Voice to …" records a voice message and sends it. HA's standard APIs only, with the device's own
  * token and address (like MauHome); the interface is HA admin's (art-coordinator/shared/jarvis-widgets-interface.md).
  * Sends only what the owner types or says; keeps nothing but the visible chat and the conversation id.
  */
+/** One assistant in HA: its name on screen, conversation agent, voice pipeline, and the prefix of what this device keeps for it. */
+class Assistant(val name: String, val agent: String, val pipeline: String, val key: String)
+
 object Jarvis {
-    private const val AGENT = "conversation.jarvis_router"
-    private const val PIPELINE = "01m5021wbw8h0c3fx1tb120d2m"
+    /** Luna answers the first pair of widgets (they were "Jarvis" until 29/11; same agent, same kept chat). */
+    val LUNA = Assistant("Luna", "conversation.jarvis_router", "01m5021wbw8h0c3fx1tb120d2m", "jarvis")
+    val JARVIS = Assistant("Jarvis", "conversation.jarvis", "01m8jc1c7j6cshxtps0rek4xw1", "jarvis2")
 
     /** The answer and, for the voice, what Whisper heard and the reply's audio (null when the Google Mini speaks it). */
     class Reply(val text: String, val heard: String? = null, val audio: String? = null)
@@ -50,21 +54,21 @@ object Jarvis {
     private fun prefs(c: Context) = c.getSharedPreferences("hub", Context.MODE_PRIVATE)
 
     /** The device's conversation with Jarvis, kept like the chat on screen until New chat (HA starts a fresh one if it has forgotten it). */
-    private fun conversation(c: Context): String? = prefs(c).getString("jarvis_conv", null)
-    private fun keep(c: Context, id: String?) {
-        if (!id.isNullOrEmpty()) prefs(c).edit().putString("jarvis_conv", id).apply()
+    private fun conversation(c: Context, a: Assistant): String? = prefs(c).getString("${a.key}_conv", null)
+    private fun keep(c: Context, a: Assistant, id: String?) {
+        if (!id.isNullOrEmpty()) prefs(c).edit().putString("${a.key}_conv", id).apply()
     }
-    fun newChat(c: Context) = prefs(c).edit().remove("jarvis_conv").remove("jarvis_log").apply()
+    fun newChat(c: Context, a: Assistant) = prefs(c).edit().remove("${a.key}_conv").remove("${a.key}_log").apply()
 
     /** The chat as it was on screen (yours: true), kept on this device only, the last 200 messages; New chat empties it. */
-    fun history(c: Context): List<Pair<Boolean, String>> = runCatching {
-        val a = org.json.JSONArray(prefs(c).getString("jarvis_log", "[]"))
+    fun history(c: Context, who: Assistant): List<Pair<Boolean, String>> = runCatching {
+        val a = org.json.JSONArray(prefs(c).getString("${who.key}_log", "[]"))
         (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getBoolean("m") to o.getString("t") } }
     }.getOrDefault(emptyList())
 
-    fun remember(c: Context, mine: Boolean, text: String) {
-        val kept = (history(c) + (mine to text)).takeLast(200)
-        prefs(c).edit().putString("jarvis_log", org.json.JSONArray(kept.map { JSONObject().put("m", it.first).put("t", it.second) }).toString()).apply()
+    fun remember(c: Context, a: Assistant, mine: Boolean, text: String) {
+        val kept = (history(c, a) + (mine to text)).takeLast(200)
+        prefs(c).edit().putString("${a.key}_log", org.json.JSONArray(kept.map { JSONObject().put("m", it.first).put("t", it.second) }).toString()).apply()
     }
 
     /** HA call with Jarvis's long timeout (the bigger brains take up to 20 s; HA admin: 150 s). */
@@ -87,11 +91,11 @@ object Jarvis {
         .let { if (it.startsWith("Espa")) "es" else "en" }
 
     /** Sends a text to Jarvis and returns its answer. Off the UI thread. */
-    fun say(c: Context, text: String): Reply {
-        val req = JSONObject().put("text", text).put("agent_id", AGENT).put("language", language(c))
-        conversation(c)?.let { req.put("conversation_id", it) }
+    fun say(c: Context, a: Assistant, text: String): Reply {
+        val req = JSONObject().put("text", text).put("agent_id", a.agent).put("language", language(c))
+        conversation(c, a)?.let { req.put("conversation_id", it) }
         val r = http(c, "/api/conversation/process", req.toString())
-        keep(c, r.optString("conversation_id"))
+        keep(c, a, r.optString("conversation_id"))
         return Reply(speech(r.optJSONObject("response")))
     }
 
@@ -123,7 +127,7 @@ object Jarvis {
      * up the websocket as it's recorded ([audio] gives chunks, null at the end), Whisper turns it into text, Jarvis answers.
      * [heard] is called with Whisper's text as soon as it's known. Off the UI thread.
      */
-    fun voice(c: Context, audio: () -> ByteArray?, heard: (String) -> Unit): Reply {
+    fun voice(c: Context, a: Assistant, audio: () -> ByteArray?, heard: (String) -> Unit): Reply {
         val base = HaWidget.base(c)
         val token = HaWidget.auth(c).getValue("Authorization").removePrefix("Bearer ")
         MiniSocket(base.replaceFirst("http", "ws") + "/api/websocket").use { ws ->
@@ -131,13 +135,13 @@ object Jarvis {
             ws.sendText(JSONObject().put("type", "auth").put("access_token", token).toString())
             require(JSONObject(ws.readText()).optString("type") == "auth_ok") { "Home Assistant refused the token" }
             val run = JSONObject().put("id", 1).put("type", "assist_pipeline/run").put("start_stage", "stt").put("end_stage", "intent") // never "tts": with the Google Mini on, the pipeline has none and fails
-                .put("pipeline", PIPELINE).put("input", JSONObject().put("sample_rate", 16000))
-            conversation(c)?.let { run.put("conversation_id", it) }
+                .put("pipeline", a.pipeline).put("input", JSONObject().put("sample_rate", 16000))
+            conversation(c, a)?.let { run.put("conversation_id", it) }
             ws.sendText(run.toString())
             var handler = -1
             while (handler < 0) {
                 val m = JSONObject(ws.readText())
-                if (m.optString("type") == "result" && !m.optBoolean("success", true)) error(m.optJSONObject("error")?.optString("message") ?: "Jarvis's voice pipeline failed")
+                if (m.optString("type") == "result" && !m.optBoolean("success", true)) error(m.optJSONObject("error")?.optString("message") ?: "${a.name}'s voice pipeline failed")
                 m.optJSONObject("event")?.takeIf { it.optString("type") == "run-start" }?.let {
                     handler = it.getJSONObject("data").getJSONObject("runner_data").getInt("stt_binary_handler_id")
                 }
@@ -150,8 +154,8 @@ object Jarvis {
                 val d = e.optJSONObject("data")
                 when (e.optString("type")) {
                     "stt-end" -> said = d?.optJSONObject("stt_output")?.optString("text")?.also(heard)
-                    "intent-end" -> d?.optJSONObject("intent_output")?.let { answer = speech(it.optJSONObject("response")); keep(c, it.optString("conversation_id")) }
-                    "error" -> error(d?.optString("message") ?: "Jarvis's voice pipeline failed")
+                    "intent-end" -> d?.optJSONObject("intent_output")?.let { answer = speech(it.optJSONObject("response")); keep(c, a, it.optString("conversation_id")) }
+                    "error" -> error(d?.optString("message") ?: "${a.name}'s voice pipeline failed")
                     "run-end" -> return Reply(answer, said, runCatching { speech(c, answer) }.getOrNull())
                 }
             }
@@ -254,20 +258,39 @@ open class JarvisScreen : Activity() {
     }
 }
 
-/** "Chat with Jarvis": a tap opens [JarvisChat]. */
+// Luna's pair keeps the "Jarvis…" class names: renaming them would drop the widgets already placed on screens.
+
+/** "Chat with Luna": a tap opens [JarvisChat]. */
 class JarvisChatWidget : AppWidgetProvider() {
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) =
-        ids.forEach { m.updateAppWidget(it, Jarvis.views(c, "Chat with Jarvis", R.drawable.ic_chat, JarvisChat::class.java)) }
+        ids.forEach { m.updateAppWidget(it, Jarvis.views(c, "Chat with Luna", R.drawable.ic_chat, JarvisChat::class.java)) }
 }
 
-/** "Voice to Jarvis": a tap starts recording ([JarvisVoice]). */
+/** "Voice to Luna": a tap starts recording ([JarvisVoice]). */
 class JarvisVoiceWidget : AppWidgetProvider() {
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) =
-        ids.forEach { m.updateAppWidget(it, Jarvis.views(c, "Voice to Jarvis", R.drawable.ic_mic, JarvisVoice::class.java)) }
+        ids.forEach { m.updateAppWidget(it, Jarvis.views(c, "Voice to Luna", R.drawable.ic_mic, JarvisVoice::class.java)) }
 }
 
-/** A small chat with Jarvis: your messages on the right, its answers on the left; "New chat" starts over. */
-class JarvisChat : JarvisScreen() {
+/** "Chat with Jarvis": a tap opens [JarvisAgentChat]. */
+class JarvisAgentChatWidget : AppWidgetProvider() {
+    override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) =
+        ids.forEach { m.updateAppWidget(it, Jarvis.views(c, "Chat with Jarvis", R.drawable.ic_chat, JarvisAgentChat::class.java)) }
+}
+
+/** "Voice to Jarvis": a tap starts recording ([JarvisAgentVoice]). */
+class JarvisAgentVoiceWidget : AppWidgetProvider() {
+    override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) =
+        ids.forEach { m.updateAppWidget(it, Jarvis.views(c, "Voice to Jarvis", R.drawable.ic_mic, JarvisAgentVoice::class.java)) }
+}
+
+/** Jarvis's own screens: Luna's, in their own task (manifest) so the two chats never swap. */
+class JarvisAgentChat : JarvisChat() { override val who = Jarvis.JARVIS }
+class JarvisAgentVoice : JarvisVoice() { override val who = Jarvis.JARVIS }
+
+/** A small chat with an assistant (Luna here): your messages on the right, its answers on the left; "New chat" starts over. */
+open class JarvisChat : JarvisScreen() {
+    protected open val who = Jarvis.LUNA
     private lateinit var log: LinearLayout
     private lateinit var scroll: ScrollView
     @Volatile private var busy = false // one question at a time
@@ -277,19 +300,19 @@ class JarvisChat : JarvisScreen() {
         log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
         scroll = ScrollView(this).apply { addView(log) }
         val field = EditText(this).apply {
-            hint = "Message Jarvis"; setTextColor(Color.WHITE); setHintTextColor(TEXT_MUTED); imeOptions = EditorInfo.IME_ACTION_SEND
+            hint = "Message ${who.name}"; setTextColor(Color.WHITE); setHintTextColor(TEXT_MUTED); imeOptions = EditorInfo.IME_ACTION_SEND
             isSingleLine = true
         }
         fun send() {
             if (busy) return
             val t = field.text.toString().trim().takeIf { it.isNotEmpty() } ?: return
-            field.setText(""); bubble(t, mine = true); Jarvis.remember(this, true, t); busy = true
+            field.setText(""); bubble(t, mine = true); Jarvis.remember(this, who, true, t); busy = true
             val thinking = bubble("Thinking…", mine = false)
             Thread {
-                val r = runCatching { Jarvis.say(this, t) }
+                val r = runCatching { Jarvis.say(this, who, t) }
                 runOnUiThread {
                     busy = false; log.removeView(thinking)
-                    r.fold({ bubble(it.text, false); Jarvis.remember(this, false, it.text) }, { bubble(it.message ?: "Didn't work", false, error = true) })
+                    r.fold({ bubble(it.text, false); Jarvis.remember(this, who, false, it.text) }, { bubble(it.message ?: "Didn't work", false, error = true) })
                 }
             }.start()
         }
@@ -298,8 +321,8 @@ class JarvisChat : JarvisScreen() {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(BG)
             addView(LinearLayout(this@JarvisChat).apply {
                 gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(12), dp(8), 0)
-                addView(text(20f, Color.WHITE).apply { text = "Jarvis" }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(button("New chat") { Jarvis.newChat(this@JarvisChat); log.removeAllViews() })
+                addView(text(20f, Color.WHITE).apply { text = who.name }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(button("New chat") { Jarvis.newChat(this@JarvisChat, who); log.removeAllViews() })
             })
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(LinearLayout(this@JarvisChat).apply {
@@ -311,7 +334,7 @@ class JarvisChat : JarvisScreen() {
                 }, LinearLayout.LayoutParams(dp(48), dp(48)))
             })
         })
-        Jarvis.history(this).forEach { (mine, t) -> bubble(t, mine) } // the chat as you left it
+        Jarvis.history(this, who).forEach { (mine, t) -> bubble(t, mine) } // the chat as you left it
         field.requestFocus()
     }
 
@@ -324,11 +347,12 @@ class JarvisChat : JarvisScreen() {
 }
 
 /**
- * "Voice to Jarvis": records straight away (asks for the microphone the first time) and streams it to Jarvis as you speak;
+ * "Voice to Luna" / "Voice to Jarvis": records straight away (asks for the microphone the first time) and streams it as you speak;
  * "Stop and send" (or 30 seconds) ends it. Then it shows what you said and the answer, and plays the answer's audio unless
  * the Google Mini is speaking it.
  */
-class JarvisVoice : JarvisScreen() {
+open class JarvisVoice : JarvisScreen() {
+    protected open val who = Jarvis.LUNA
     private lateinit var status: TextView
     private lateinit var said: TextView
     private lateinit var answer: TextView
@@ -370,7 +394,7 @@ class JarvisVoice : JarvisScreen() {
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
-        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) start() else { toast("Jarvis needs the microphone for voice messages"); finish() }
+        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) start() else { toast("${who.name} needs the microphone for voice messages"); finish() }
     }
 
     @Suppress("MissingPermission") // asked for above
@@ -385,10 +409,10 @@ class JarvisVoice : JarvisScreen() {
         recording = true; started = SystemClock.uptimeMillis(); ticker.run()
         Thread {
             val r = runCatching {
-                Jarvis.voice(this, audio = {
+                Jarvis.voice(this, who, audio = {
                     // the next 50 ms while recording (HA admin: about 30 s at most per message); null ends it
                     if (recording && SystemClock.uptimeMillis() - started < 30_000) ByteArray(chunk).let { b -> b.copyOf(maxOf(0, rec.read(b, 0, chunk))) }
-                    else { if (recording) recording = false; runOnUiThread { status.text = "Jarvis is thinking…" }; null }
+                    else { if (recording) recording = false; runOnUiThread { status.text = "${who.name} is thinking…" }; null }
                 }, heard = { t -> runOnUiThread { said.text = "You said: “$t”" } })
             }
             recording = false
@@ -396,7 +420,7 @@ class JarvisVoice : JarvisScreen() {
             runOnUiThread {
                 status.removeCallbacks(ticker)
                 r.fold({ reply ->
-                    status.text = "Jarvis"; answer.text = reply.text.ifEmpty { "(no answer)" }
+                    status.text = who.name; answer.text = reply.text.ifEmpty { "(no answer)" }
                     reply.audio?.let { play(it) }
                 }, { status.text = "Didn't work"; answer.text = it.message ?: "" })
                 action.text = "Close"
