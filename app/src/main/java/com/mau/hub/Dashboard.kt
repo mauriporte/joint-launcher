@@ -344,9 +344,21 @@ class Dashboard(private val a: MainActivity) {
     private fun openPage(t: JSONObject) = openUrl(t.optString("url").ifEmpty { null }
         ?: t.optString("nav").ifEmpty { null }?.let { nav -> base?.let { it + nav } })
 
+    /** A "launch" tile names an app (the desktop maps it in house.json): here, the installed app with that name, ours first. */
+    private fun launch(name: String) {
+        val pm = a.packageManager
+        val hit = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .filter { it.loadLabel(pm).toString().equals(name, ignoreCase = true) }
+            .minByOrNull { if (IconPacks.own(it.activityInfo.packageName)) 0 else 1 }?.activityInfo
+            ?: return flash("$name isn't installed")
+        runCatching { a.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(hit.packageName, hit.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
     private fun tapTile(i: Int) {
         val t = tiles[i]; val ent = t.optString("entity").ifEmpty { null }
         val s = ent?.let { states[it] }; val domain = (ent ?: "").substringBefore('.')
+        if (t.has("launch")) return launch(t.optString("launch"))
         if (SKIP.any(t::has)) return
         if (!t.has("action") && (t.has("url") || t.has("nav"))) return openPage(t)
         if (ent != null && (s == null || s.optString("state") == "unavailable")) return
@@ -465,7 +477,7 @@ class Dashboard(private val a: MainActivity) {
         val ip = 12 * k; val bsz = 32 * k; val fn = 14 * k; val fv = 12 * k; val rad = 16 * k
         val ent = t.optString("entity").ifEmpty { null }
         val s = ent?.let { states[it] }; val domain = (ent ?: "").substringBefore('.')
-        val link = t.has("nav") || t.has("url") || t.has("action") || SKIP.any(t::has)
+        val link = t.has("nav") || t.has("url") || t.has("action") || t.has("launch") || SKIP.any(t::has)
         val missing = if (ent != null) (if (s != null) s.optString("state") == "unavailable" else loaded) else !link
         val hue = if (domain == "alarm_control_panel") RED else TONES[t.optString("color")]
             ?: if (s?.optJSONObject("attributes")?.has("entity_id") == true) GROUP else ACCENT
