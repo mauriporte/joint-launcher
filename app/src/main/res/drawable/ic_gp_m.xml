@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- projectM on the Global Player: a thick bold M (Mau: "use the thick M icon") -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFF2F2F2"
+        android:pathData="M3,20V4h4.2L12,11.2L16.8,4H21v16h-4.2V10.8L12,17.6L7.2,10.8V20Z" />
+</vector>

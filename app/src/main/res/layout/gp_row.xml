@@ -19,12 +19,12 @@
     <LinearLayout android:id="@+id/gp_vis" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="6dp" android:gravity="center_vertical">
         <TextView android:id="@+id/gp_vis_follow" style="@style/GpVis" />
-        <TextView android:id="@+id/gp_open_music" style="@style/GpVis" />
-        <TextView android:id="@+id/gp_open_pm" style="@style/GpVis" />
+        <ImageView android:id="@+id/gp_open_music" style="@style/GpIcon" android:src="@drawable/ic_gp_flux_music" android:padding="4dp" />
+        <ImageView android:id="@+id/gp_open_pm" style="@style/GpIcon" android:src="@drawable/ic_gp_m" android:padding="12dp" />
         <TextView android:id="@+id/gp_vis_prev" style="@style/GpVis" />
         <TextView android:id="@+id/gp_vis_next" style="@style/GpVis" />
-        <TextView android:id="@+id/gp_vis_lock" style="@style/GpVis" />
-        <TextView android:id="@+id/gp_controls" style="@style/GpVis" />
+        <TextView android:id="@+id/gp_vis_lock" style="@style/GpSmall" />
+        <TextView android:id="@+id/gp_controls" style="@style/GpSmall" />
     </LinearLayout>
     <LinearLayout android:id="@+id/gp_drawer" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="6dp" android:gravity="center_vertical|start" android:visibility="gone">
