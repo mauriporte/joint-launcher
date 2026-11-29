@@ -158,8 +158,9 @@ internal object GlobalPlayer {
         setViewVisibility(R.id.gp_song, if (song.isEmpty()) View.GONE else View.VISIBLE) // idle lines: no empty title line
         val controls = if (r.id == null || !r.active || r.offline) View.GONE else View.VISIBLE
         listOf(R.id.gp_prev, R.id.gp_play, R.id.gp_next, R.id.gp_state).forEach { setViewVisibility(it, controls) }
-        setViewVisibility(R.id.gp_vis, if (r.projectm) View.VISIBLE else View.GONE)
-        setViewVisibility(R.id.gp_open, if (r.hasMusic || r.hasPm) View.VISIBLE else View.GONE)
+        // one row of buttons (fewer lines, so every device fits): projectM's, then the Open ones
+        setViewVisibility(R.id.gp_vis, if (r.projectm || r.hasMusic || r.hasPm) View.VISIBLE else View.GONE)
+        listOf(R.id.gp_vis_prev, R.id.gp_vis_next, R.id.gp_vis_lock).forEach { setViewVisibility(it, if (r.projectm) View.VISIBLE else View.GONE) }
         setViewVisibility(R.id.gp_open_music, if (r.hasMusic) View.VISIBLE else View.GONE)
         setViewVisibility(R.id.gp_open_pm, if (r.hasPm) View.VISIBLE else View.GONE)
         if (r.id == null) return@apply
