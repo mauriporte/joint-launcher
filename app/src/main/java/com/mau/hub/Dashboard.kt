@@ -85,7 +85,7 @@ class Dashboard(private val a: MainActivity) {
     fun close() {
         if (!isOpen) return
         val w = a.window.decorView.width.toFloat()
-        panel = null; view.removeCallbacks(loop); view.post(::dropScreen)
+        panel = null; view.removeCallbacks(loop); view.post(::dropScreen); placeGp(null) // the Global Player panel is a real view over Home: it goes too
         view.animate().translationX(w).setDuration(220).withEndAction { view.visibility = View.GONE }.start()
         a.page.animate().translationX(0f).setDuration(220).start()
     }
