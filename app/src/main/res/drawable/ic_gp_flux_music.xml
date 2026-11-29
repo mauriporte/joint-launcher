@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flux Music (its own icon, copied from art-flux: ic_flux_music_lines): Flux's lines bursting outward from a kick, inside the 66 dp safe zone of a 108 dp adaptive icon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#7A5CFF" android:strokeWidth="3.4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M62.8,55.8 Q74.0,55.0 81.0,67.0" />
+    <path android:strokeColor="#C46BD8" android:strokeWidth="3.4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M59.0,61.5 Q67.4,68.8 63.9,82.3" />
+    <path android:strokeColor="#F0708A" android:strokeWidth="3.4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M52.2,62.8 Q53.0,74.0 41.0,81.0" />
+    <path android:strokeColor="#F7A86A" android:strokeWidth="3.4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M46.5,59.0 Q39.2,67.4 25.7,63.9" />
+    <path android:strokeColor="#E9E28A" android:strokeWidth="3.4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M45.2,52.2 Q34.0,53.0 27.0,41.0" />
+    <path android:strokeColor="#7A5CFF" android:strokeWidth="3.4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M49.0,46.5 Q40.6,39.2 44.1,25.7" />
+    <path android:strokeColor="#C46BD8" android:strokeWidth="3.4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M55.8,45.2 Q55.0,34.0 67.0,27.0" />
+    <path android:strokeColor="#F0708A" android:strokeWidth="3.4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M61.5,49.0 Q68.8,40.6 82.3,44.1" />
+</vector>

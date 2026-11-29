@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Global Player: a toggle that's on (Follow) -->
+<!-- Global Player toggle that's on (Siguiendo, an open drawer): the outline full and thicker, still see-through -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#66E8650A" />
-    <corners android:radius="8dp" />
+    <solid android:color="#00000000" />
+    <stroke android:width="3dp" android:color="#FFE8650A" />
+    <corners android:radius="10dp" />
 </shape>

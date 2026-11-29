@@ -20,4 +20,21 @@
         <item name="android:paddingStart">4dp</item>
         <item name="android:paddingEnd">4dp</item>
     </style>
+    <!-- an icon-only button (Flux Music, projectM) -->
+    <style name="GpIcon">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:background">@drawable/gp_btn</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+    <!-- a small symbol-only button (the padlock, the Controls arrow): 48 dp square -->
+    <style name="GpSmall" parent="GpVis">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_weight">0</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+    </style>
 </resources>
