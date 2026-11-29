@@ -14,8 +14,8 @@ android {
     defaultConfig {
         minSdk = 24
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.2"
+        versionCode = 9
+        versionName = "2.3"
         // your Jellyfin server (jellyfin.server=http://... in local.properties); example address otherwise
         buildConfigField("String", "JELLYFIN_SERVER", "\"${local.getProperty("jellyfin.server", "http://jellyfin.example.com:8096")}\"")
         // Home Assistant for the tablet's section: ha.local (used when it answers, i.e. at home) and ha.remote in local.properties
