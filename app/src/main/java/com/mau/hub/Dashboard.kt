@@ -254,7 +254,12 @@ class Dashboard(private val a: MainActivity) {
             val l = (box.left * d).roundToInt(); val t = (box.top * d).roundToInt(); val w = (box.width() * d).roundToInt(); val h = (box.height() * d).roundToInt()
             if (lp.leftMargin != l || lp.topMargin != t || lp.width != w || lp.height != h) { lp.leftMargin = l; lp.topMargin = t; lp.width = w; lp.height = h; host.layoutParams = lp }
         }
-        val rows = gpRows ?: return@post
+        // nothing read yet (first open, or Joint Remote slow): say so and read now, instead of an empty panel
+        val rows = gpRows ?: run {
+            if (host.childCount == 0) host.addView(android.widget.TextView(a).apply { text = if (GlobalPlayer.es(a)) "Cargando…" else "Loading…"
+                setTextColor(TEXT_MUTED); textSize = 15f; setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12)) })
+            bg("panel", ::loadPanel); return@post
+        }
         val drawers = GlobalPlayer.openDrawers(a)
         if (rows !== gpShown || drawers != gpDrawers) { gpShown = rows; gpDrawers = drawers
             runCatching { host.removeAllViews(); host.addView(GlobalPlayer.views(a, rows).apply(a, host)) }
@@ -645,7 +650,7 @@ class Dashboard(private val a: MainActivity) {
         val kind = sv.optString("kind"); val screens = sv.has("screens")
         val pw = min(w * (if (screens || kind == "security") 0.62f else 0.5f), 560f)
         val px = w - pw; val pad = 16f
-        fill.color = rgba("#050505", 0.9f); c.drawRect(px, 0f, w, h, fill)
+        fill.color = rgba("#050505", if (kind == "globalplayer") 1f else 0.9f); c.drawRect(px, 0f, w, h, fill) // the see-through widget needs a solid backdrop
         hit(px, 0f, pw, h) {}
         val data = pdata[sv.optString("name")]
         val apps = sv.optJSONArray("apps").objs()
