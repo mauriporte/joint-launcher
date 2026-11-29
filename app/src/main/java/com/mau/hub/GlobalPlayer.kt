@@ -173,8 +173,9 @@ internal object GlobalPlayer {
         setTextViewText(R.id.gp_vis_prev, if (es) "Vis anterior" else "Previous vis")
         setTextViewText(R.id.gp_vis_next, if (es) "Vis siguiente" else "Next vis")
         setTextViewText(R.id.gp_vis_lock, when {
-            r.visLocked -> if (es) "🔒 Vis bloqueada" else "🔒 Vis locked"
-            else -> if (es) "🔓 Bloquear vis" else "🔓 Lock vis"
+            // short enough to always fit in a row of five (Mau: every button readable)
+            r.visLocked -> if (es) "🔒 Bloqueada" else "🔒 Locked"
+            else -> if (es) "🔓 Bloquear" else "🔓 Lock"
         })
         on(R.id.gp_vis_prev, "vis_prev"); on(R.id.gp_vis_next, "vis_next"); on(R.id.gp_vis_lock, "vis_lock")
         // projectM can run on an idle device: its buttons are set above, before the media controls
