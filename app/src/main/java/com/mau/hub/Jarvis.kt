@@ -40,13 +40,19 @@ import java.net.URL
  * token and address (like MauHome); the interface is HA admin's (art-coordinator/shared/jarvis-widgets-interface.md).
  * Sends only what the owner types or says; keeps nothing but the visible chat and the conversation id.
  */
-/** One assistant in HA: its name on screen, conversation agent, voice pipeline, and the prefix of what this device keeps for it. */
-class Assistant(val name: String, val agent: String, val pipeline: String, val key: String)
+/**
+ * One assistant in HA: its name on screen, conversation agent, voice pipeline, the prefix of what this device keeps for it,
+ * its Piper voices (Spanish, English), the select that says who speaks its answers, and its language select (null: none).
+ */
+class Assistant(val name: String, val agent: String, val pipeline: String, val key: String,
+                val voiceEs: String, val voiceEn: String, val replyBy: String, val language: String?)
 
 object Jarvis {
     /** Luna answers the first pair of widgets (they were "Jarvis" until 29/11; same agent, same kept chat). */
-    val LUNA = Assistant("Luna", "conversation.jarvis_router", "01m5021wbw8h0c3fx1tb120d2m", "jarvis")
-    val JARVIS = Assistant("Jarvis", "conversation.jarvis", "01m8jc1c7j6cshxtps0rek4xw1", "jarvis2")
+    val LUNA = Assistant("Luna", "conversation.jarvis_router", "01m5021wbw8h0c3fx1tb120d2m", "jarvis",
+        "es_AR-daniela-high", "en_US-amy-medium", "input_select.jarvis_responde_por", "select.jarvis_idioma")
+    val JARVIS = Assistant("Jarvis", "conversation.jarvis", "01m8jc1c7j6cshxtps0rek4xw1", "jarvis2",
+        "es_ES-davefx-medium", "en_GB-alan-medium", "input_select.jarvis_responde_por_2", null)
 
     /** The answer and, for the voice, what Whisper heard and the reply's audio (null when the Google Mini speaks it). */
     class Reply(val text: String, val heard: String? = null, val audio: String? = null)
@@ -86,13 +92,15 @@ object Jarvis {
         } finally { conn.disconnect() }
     }
 
-    /** Jarvis's language selector: "Español" → es, else en. */
-    private fun language(c: Context) = runCatching { http(c, "/api/states/select.jarvis_idioma").optString("state") }.getOrDefault("")
-        .let { if (it.startsWith("Espa")) "es" else "en" }
+    /** The assistant's language select: "Español" → es, else en; null when it has none (HA then picks). */
+    private fun language(c: Context, a: Assistant): String? = a.language?.let { id ->
+        runCatching { http(c, "/api/states/$id").optString("state") }.getOrDefault("").let { if (it.startsWith("Espa")) "es" else "en" }
+    }
 
     /** Sends a text to Jarvis and returns its answer. Off the UI thread. */
     fun say(c: Context, a: Assistant, text: String): Reply {
-        val req = JSONObject().put("text", text).put("agent_id", a.agent).put("language", language(c))
+        val req = JSONObject().put("text", text).put("agent_id", a.agent)
+        language(c, a)?.let { req.put("language", it) }
         conversation(c, a)?.let { req.put("conversation_id", it) }
         val r = http(c, "/api/conversation/process", req.toString())
         keep(c, a, r.optString("conversation_id"))
@@ -100,14 +108,14 @@ object Jarvis {
     }
 
     /**
-     * The answer's audio for the device to play, or null when the Google Mini says it (switch.jarvis_habla_por_google_mini
-     * on). Piper, in the answer's own language: Assistant Me answers in the language the owner used, whatever the selector says.
+     * The answer's audio for the device to play, or null when the Google Mini says it (the assistant's "responde por" select
+     * on Google Mini). Piper, the assistant's own voice, in the answer's language (what the HA router does too).
      */
-    private fun speech(c: Context, answer: String): String? {
-        if (answer.isBlank() || http(c, "/api/states/switch.jarvis_habla_por_google_mini").optString("state") == "on") return null
-        val es = spanish(answer)
-        val req = JSONObject().put("engine_id", "tts.piper").put("message", answer).put("language", if (es) "es_ES" else "en_GB")
-            .put("options", JSONObject().put("voice", if (es) "es_ES-davefx-medium" else "en_GB-alan-medium"))
+    private fun speech(c: Context, a: Assistant, answer: String): String? {
+        if (answer.isBlank() || http(c, "/api/states/${a.replyBy}").optString("state") == "Google Mini") return null
+        val voice = if (spanish(answer)) a.voiceEs else a.voiceEn
+        val req = JSONObject().put("engine_id", "tts.piper").put("message", answer).put("language", voice.substringBefore('-'))
+            .put("options", JSONObject().put("voice", voice))
         return http(c, "/api/tts_get_url", req.toString()).optString("url").takeIf { it.isNotEmpty() }
             ?.let { if (it.startsWith("http")) it else HaWidget.base(c) + it }
     }
@@ -156,7 +164,7 @@ object Jarvis {
                     "stt-end" -> said = d?.optJSONObject("stt_output")?.optString("text")?.also(heard)
                     "intent-end" -> d?.optJSONObject("intent_output")?.let { answer = speech(it.optJSONObject("response")); keep(c, a, it.optString("conversation_id")) }
                     "error" -> error(d?.optString("message") ?: "${a.name}'s voice pipeline failed")
-                    "run-end" -> return Reply(answer, said, runCatching { speech(c, answer) }.getOrNull())
+                    "run-end" -> return Reply(answer, said, runCatching { speech(c, a, answer) }.getOrNull())
                 }
             }
         }
