@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- one device: controls on the LEFT (Mau is left-handed), then name · app and the title, the real state at the end;
-     under it, projectM's buttons where it runs, and Open Flux Music / Open projectM where installed -->
+     under it, one row of buttons: projectM's (where installed) and Open Flux Music / Open projectM -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/gp_row"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
-    android:background="@drawable/gp_btn" android:padding="8dp" android:layout_marginBottom="6dp">
+    android:background="@drawable/gp_btn" android:padding="10dp" android:layout_marginBottom="8dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-        <ImageView android:id="@+id/gp_prev" android:layout_width="36dp" android:layout_height="36dp" android:padding="6dp" android:src="@drawable/ic_skip_previous" />
-        <ImageView android:id="@+id/gp_play" android:layout_width="40dp" android:layout_height="40dp" android:padding="6dp" />
-        <ImageView android:id="@+id/gp_next" android:layout_width="36dp" android:layout_height="36dp" android:padding="6dp" android:src="@drawable/ic_skip_next" />
+        <ImageView android:id="@+id/gp_prev" android:layout_width="48dp" android:layout_height="48dp" android:padding="11dp" android:src="@drawable/ic_skip_previous" />
+        <ImageView android:id="@+id/gp_play" android:layout_width="52dp" android:layout_height="52dp" android:padding="10dp" />
+        <ImageView android:id="@+id/gp_next" android:layout_width="48dp" android:layout_height="48dp" android:padding="11dp" android:src="@drawable/ic_skip_next" />
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:orientation="vertical" android:paddingStart="8dp">
             <TextView android:id="@+id/gp_device" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -22,9 +22,6 @@
         <TextView android:id="@+id/gp_vis_prev" style="@style/GpVis" />
         <TextView android:id="@+id/gp_vis_next" style="@style/GpVis" />
         <TextView android:id="@+id/gp_vis_lock" style="@style/GpVis" />
-    </LinearLayout>
-    <LinearLayout android:id="@+id/gp_open" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="6dp" android:gravity="center_vertical">
         <TextView android:id="@+id/gp_open_music" style="@style/GpVis" />
         <TextView android:id="@+id/gp_open_pm" style="@style/GpVis" />
     </LinearLayout>
