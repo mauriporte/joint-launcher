@@ -174,8 +174,9 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/gp_widget_info" />
         </receiver>
-        <!-- Joint Remote's change notice; only an app signed like Joint Remote may send it -->
-        <receiver android:name=".GlobalPlayerWidget$Changed" android:exported="true" android:permission="com.mau.remote.permission.PLAYER">
+        <!-- Joint Remote's change notice: it only means "read again", and that read is guarded by Joint Remote's own
+             permission, so no sender permission here (Joint Remote doesn't hold its own, and the notice was refused) -->
+        <receiver android:name=".GlobalPlayerWidget$Changed" android:exported="true">
             <intent-filter><action android:name="com.mau.remote.NOW_CHANGED" /></intent-filter>
         </receiver>
         <activity android:name=".GlobalPlayerOrder" android:exported="false" android:label="Global Player"

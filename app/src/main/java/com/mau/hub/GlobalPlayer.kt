@@ -75,8 +75,9 @@ internal object GlobalPlayer {
         ids.forEach { m.updateAppWidget(it, v) }
     }
 
-    fun refreshAsync(c: Context, done: android.content.BroadcastReceiver.PendingResult) =
-        Thread { try { runCatching { refresh(c) } } finally { done.finish() } }.start()
+    // done is null when onUpdate is called directly (Jarvis.refreshWidgets after an update): goAsync() only works inside onReceive
+    fun refreshAsync(c: Context, done: android.content.BroadcastReceiver.PendingResult?) =
+        Thread { try { runCatching { refresh(c) } } finally { done?.finish() } }.start()
 
     // every device's row added straight into the widget: no inner list, so nothing scrolls and every button shows (Mau, 29/11)
     private fun views(c: Context, rows: List<Row>) = RemoteViews(c.packageName, R.layout.gp_widget).apply {
