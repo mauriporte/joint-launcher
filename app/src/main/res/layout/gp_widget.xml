@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Global Player: what every device on the network is playing (from Joint Remote), a scrolling list; the title refreshes -->
+<!-- Global Player: what every device on the network is playing (from Joint Remote), every device's row straight in (no inner scrolling: the widget grows instead); the title refreshes -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:padding="12dp" android:background="@drawable/gp_bg">
     <TextView android:id="@+id/gp_title" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="#FFF2F2F2" android:textSize="15sp" android:textStyle="bold" android:paddingBottom="6dp" />
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-        <ListView android:id="@+id/gp_list" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:divider="@null" android:dividerHeight="6dp" />
-        <TextView android:id="@+id/gp_empty" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:gravity="center" android:textColor="#FF8A8A8E" android:textSize="14sp" />
-    </FrameLayout>
+    <TextView android:id="@+id/gp_empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:padding="16dp" android:textColor="#FF8A8A8E" android:textSize="14sp" />
+    <LinearLayout android:id="@+id/gp_rows" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" />
 </LinearLayout>
