@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Global Player: a toggle that's on (Follow) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#66E8650A" />
+    <corners android:radius="8dp" />
+</shape>

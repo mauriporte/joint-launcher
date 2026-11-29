@@ -56,7 +56,8 @@ internal object GlobalPlayer {
     /** One device; [id] is null for the "Joint Remote not available" line. */
     data class Row(val id: String?, val name: String, val app: String?, val title: String?, val artist: String?,
                    val playing: Boolean, val projectm: Boolean, val visLocked: Boolean,
-                   val active: Boolean = true, val hasMusic: Boolean = false, val hasPm: Boolean = false, val offline: Boolean = false)
+                   val active: Boolean = true, val hasMusic: Boolean = false, val hasPm: Boolean = false, val offline: Boolean = false,
+                   val follow: Boolean? = null) // v5: projectM follows the last change made anywhere (null: Joint Remote doesn't say)
 
     fun es(c: Context) = c.getSharedPreferences("hub", Context.MODE_PRIVATE).getString("lang", "auto")
         .let { if (it == "en" || it == "es") it == "es" else java.util.Locale.getDefault().language == "es" }
@@ -108,7 +109,8 @@ internal object GlobalPlayer {
                     val off = state == "offline"
                     add(Row(s("id") ?: continue, s("name") ?: "?", (s("app_label") ?: s("app")).takeUnless { off }, s("title").takeUnless { off }, s("artist").takeUnless { off },
                         state != "paused", !off && (n("projectm") == 1 || pm), n("vis_locked") == 1, // vis buttons wherever projectM is installed (Mau), not only when Joint Remote sees it running
-                        state in SHOWN, music && !off, pm && !off, off))
+                        state in SHOWN, music && !off, pm && !off, off,
+                        cur.getColumnIndex("vis_follow").takeIf { it >= 0 && !cur.isNull(it) }?.let { cur.getInt(it) == 1 }))
                 }
             }
         }.let { rows -> ordered(c, rows) { it.id } }
@@ -162,6 +164,7 @@ internal object GlobalPlayer {
         // one row of buttons (fewer lines, so every device fits): projectM's, then the Open ones
         setViewVisibility(R.id.gp_vis, if (r.projectm || r.hasMusic || r.hasPm) View.VISIBLE else View.GONE)
         listOf(R.id.gp_vis_prev, R.id.gp_vis_next, R.id.gp_vis_lock).forEach { setViewVisibility(it, if (r.projectm) View.VISIBLE else View.GONE) }
+        setViewVisibility(R.id.gp_vis_follow, if (r.projectm && r.follow != null) View.VISIBLE else View.GONE) // only once Joint Remote (0.44) reports it
         setViewVisibility(R.id.gp_open_music, if (r.hasMusic) View.VISIBLE else View.GONE)
         setViewVisibility(R.id.gp_open_pm, if (r.hasPm) View.VISIBLE else View.GONE)
         if (r.id == null) return@apply
@@ -179,6 +182,10 @@ internal object GlobalPlayer {
             else -> if (es) "🔓 Bloquear" else "🔓 Lock"
         })
         on(R.id.gp_vis_prev, "vis_prev"); on(R.id.gp_vis_next, "vis_next"); on(R.id.gp_vis_lock, "vis_lock")
+        // its real state: following shows whatever projectM changed last (e.g. on the phone in use)
+        setTextViewText(R.id.gp_vis_follow, if (r.follow == true) (if (es) "🔗 Siguiendo" else "🔗 Following") else (if (es) "🔗 Seguir" else "🔗 Follow"))
+        setInt(R.id.gp_vis_follow, "setBackgroundResource", if (r.follow == true) R.drawable.gp_btn_on else R.drawable.gp_btn)
+        on(R.id.gp_vis_follow, "vis_follow")
         // projectM can run on an idle device: its buttons are set above, before the media controls
         if (!r.active) return@apply
         // the button does the real next step; the small icon at the end says what it's really doing now
