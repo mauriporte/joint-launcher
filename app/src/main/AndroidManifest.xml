@@ -178,6 +178,8 @@
         <receiver android:name=".GlobalPlayerWidget$Changed" android:exported="true" android:permission="com.mau.remote.permission.PLAYER">
             <intent-filter><action android:name="com.mau.remote.NOW_CHANGED" /></intent-filter>
         </receiver>
+        <activity android:name=".GlobalPlayerOrder" android:exported="false" android:label="Global Player"
+            android:taskAffinity=".globalplayer" android:excludeFromRecents="true" />
         <activity android:name=".JarvisChat" android:exported="false" android:label="Luna" android:taskAffinity=".jarvis"
             android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".JarvisVoice" android:exported="false" android:label="Voice to Luna" android:taskAffinity=".jarvis"
