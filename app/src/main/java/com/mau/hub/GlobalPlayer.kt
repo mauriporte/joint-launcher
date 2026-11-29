@@ -105,7 +105,7 @@ internal object GlobalPlayer {
                     // every device shows (Mau): playing or paused, the whole line; idle, its Open buttons; offline or
                     // erroring (no answer, e.g. its Joint Remote lost notification access), a greyed line saying so
                     val off = state == "offline"
-                    add(Row(s("id") ?: continue, s("name") ?: "?", s("app").takeUnless { off }, s("title").takeUnless { off }, s("artist").takeUnless { off },
+                    add(Row(s("id") ?: continue, s("name") ?: "?", (s("app_label") ?: s("app")).takeUnless { off }, s("title").takeUnless { off }, s("artist").takeUnless { off },
                         state != "paused", !off && (n("projectm") == 1 || pm), n("vis_locked") == 1, // vis buttons wherever projectM is installed (Mau), not only when Joint Remote sees it running
                         state in SHOWN, music && !off, pm && !off, off))
                 }
@@ -151,7 +151,7 @@ internal object GlobalPlayer {
     fun row(c: Context, r: Row) = RemoteViews(c.packageName, R.layout.gp_row).apply {
         val es = es(c)
         setTextViewText(R.id.gp_device, listOfNotNull(r.name, r.app?.let { appName(c, it) }?.takeIf { r.id != null },
-            (if (es) "sin conexión" else "offline").takeIf { r.offline }).joinToString(" · "))
+            (if (es) "sin conexión" else "offline").takeIf { r.offline }).joinToString(" · ")) // app: Joint Remote's app_label first, else the package (named here)
         setFloat(R.id.gp_row, "setAlpha", if (r.offline) 0.45f else 1f)
         val song = listOfNotNull(r.title, r.artist).filter { it.isNotBlank() }.joinToString(" — ")
         setTextViewText(R.id.gp_song, song)
