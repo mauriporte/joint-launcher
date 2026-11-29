@@ -48,6 +48,14 @@ class Assistant(val name: String, val agent: String, val pipeline: String, val k
                 val voiceEs: String, val voiceEn: String, val replyBy: String, val language: String?)
 
 object Jarvis {
+    /** Redraws every placed assistant widget: Android keeps a placed widget's old look across app updates (Luna's kept "Jarvis"). */
+    fun refreshWidgets(c: Context) {
+        val m = AppWidgetManager.getInstance(c)
+        listOf(JarvisChatWidget(), JarvisVoiceWidget(), JarvisAgentChatWidget(), JarvisAgentVoiceWidget()).forEach {
+            it.onUpdate(c, m, m.getAppWidgetIds(android.content.ComponentName(c, it.javaClass)))
+        }
+    }
+
     /** Luna answers the first pair of widgets (they were "Jarvis" until 29/11; same agent, same kept chat). */
     val LUNA = Assistant("Luna", "conversation.jarvis_router", "01m5021wbw8h0c3fx1tb120d2m", "jarvis",
         "es_AR-daniela-high", "en_US-amy-medium", "input_select.jarvis_responde_por", "select.jarvis_idioma")

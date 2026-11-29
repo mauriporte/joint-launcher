@@ -179,6 +179,7 @@ class HomeButtonService : AccessibilityService() {
     class Restorer : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             if (i.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+            runCatching { Jarvis.refreshWidgets(c) }
             val done = goAsync() // keeps the process alive until the service is back on
             Thread { restore(c, done) }.start()
         }
