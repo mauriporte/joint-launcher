@@ -626,10 +626,20 @@ class MainActivity : Activity() {
         else widgets.onResult(requestCode, resultCode == RESULT_OK)
     }
 
+    private var gpAt = 0L // when Home last redrew the Global Player widgets
+
     override fun onResume() {
         super.onResume()
         rows.retryFailed()
         topBar.refreshWeatherIfStale()
+        // placed Global Players: HyperOS can kill the update-time redraw and refuse Joint Remote's change notices,
+        // so coming Home redraws them too (at most once a minute) and signs up for notices again
+        if (System.currentTimeMillis() - gpAt > 60_000) { gpAt = System.currentTimeMillis()
+            hub.pool.execute { runCatching {
+                val placed = android.appwidget.AppWidgetManager.getInstance(this)
+                    .getAppWidgetIds(android.content.ComponentName(this, GlobalPlayerWidget::class.java)).isNotEmpty()
+                if (placed) { GlobalPlayer.call(this, "watch"); GlobalPlayer.refresh(this) } // none placed: don't make Joint Remote poll
+            } } }
         if (hub.phone && !nowPlaying.allowed) nowPlaying.start() // back from granting notification access
         if (hub.phone) HomeButtonService.edgeBack(this, hub.prefs.getBoolean("edge_back", true))
         if (hub.touch) { HaWidget.refresh(this); HeraldWidget.refresh(this) } // MauHome current, Herald at most every 15 min
