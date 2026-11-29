@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- one device, as Mau laid it out: "Device · App", the title, then one row of buttons (Follow, Open Flux Music,
+<!-- one device (no fill: the widget is see-through, Mau 29/11), as Mau laid it out: "Device · App", the title, then one row of buttons (Follow, Open Flux Music,
      Open projectM, Vis −, Vis +, Lock, Controls); "Controls" opens a drawer under it with previous / play or pause / next,
      on the LEFT (Mau is left-handed) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/gp_row"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
-    android:background="@drawable/gp_btn" android:padding="10dp" android:layout_marginBottom="8dp">
+    android:padding="10dp" android:layout_marginBottom="8dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical"
         android:paddingStart="4dp">
         <TextView android:id="@+id/gp_device" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:textColor="#FF8A8A8E" android:textSize="13sp" android:singleLine="true" android:ellipsize="end" />
+            android:textColor="#FFB0B0B4" android:textSize="13sp" android:singleLine="true" android:ellipsize="end"
+            android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDy="1" />
         <ImageView android:id="@+id/gp_state" android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="6dp" />
     </LinearLayout>
     <TextView android:id="@+id/gp_song" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingStart="4dp" android:textColor="#FFF2F2F2" android:textSize="15sp" android:textStyle="bold"
-        android:singleLine="true" android:ellipsize="end" />
+        android:singleLine="true" android:ellipsize="end"
+        android:shadowColor="#CC000000" android:shadowRadius="4" android:shadowDy="1" />
     <LinearLayout android:id="@+id/gp_vis" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="6dp" android:gravity="center_vertical">
         <TextView android:id="@+id/gp_vis_follow" style="@style/GpVis" />
