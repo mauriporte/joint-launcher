@@ -86,6 +86,9 @@ internal object GlobalPlayer {
         setViewVisibility(R.id.gp_empty, if (rows.isEmpty()) View.VISIBLE else View.GONE)
         removeAllViews(R.id.gp_rows)
         rows.forEach { addView(R.id.gp_rows, row(c, it)) }
+        setTextViewText(R.id.gp_order, if (es) "≡ Ordenar" else "≡ Reorder")
+        setOnClickPendingIntent(R.id.gp_order, PendingIntent.getActivity(c, 3, Intent(c, GlobalPlayerOrder::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         setOnClickPendingIntent(R.id.gp_title, PendingIntent.getBroadcast(c, 2,
             Intent(c, GlobalPlayerWidget::class.java).setAction(REFRESH), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
     }
@@ -105,10 +108,30 @@ internal object GlobalPlayer {
                         state != "paused", n("projectm") == 1, n("vis_locked") == 1, state in SHOWN, music, pm))
                 }
             }
-        }
+        }.let { rows -> ordered(c, rows) { it.id } }
     } catch (e: Exception) { listOf(Row(null, if (es(c)) "Joint Remote no disponible" else "Joint Remote not available", null, null, null, false, false, false)) }
 
     private val SHOWN = setOf("playing", "paused", "buffering")
+
+    private fun prefs(c: Context) = c.getSharedPreferences("hub", Context.MODE_PRIVATE)
+    fun saveOrder(c: Context, ids: List<String>) = prefs(c).edit().putString("gp_order", ids.joinToString(",")).apply()
+
+    /** Mau's own order (Reorder), by device id; ones not in it keep Joint Remote's order, after them. */
+    fun <T> ordered(c: Context, items: List<T>, id: (T) -> String?): List<T> {
+        val order = prefs(c).getString("gp_order", null)?.split(',') ?: return items
+        return sortBy(order, items, id)
+    }
+    fun <T> sortBy(order: List<String>, items: List<T>, id: (T) -> String?): List<T> {
+        val at = order.withIndex().associate { it.value to it.index }
+        return items.sortedBy { at[id(it)] ?: Int.MAX_VALUE } // stable: unknown ones keep their place among themselves, at the end
+    }
+    fun ordered(c: Context, devices: List<Pair<String, String>>) = ordered(c, devices) { it.first }
+
+    /** Every device Joint Remote knows (any state), as id → name, for Reorder. Throws when Joint Remote can't be read. */
+    fun all(c: Context): List<Pair<String, String>> = c.contentResolver.query(URI, null, null, null, null)!!.use { cur ->
+        val i = cur.getColumnIndex("id"); val n = cur.getColumnIndex("name")
+        buildList { while (cur.moveToNext()) if (!cur.isNull(i)) add(cur.getString(i) to (cur.getString(n) ?: "?")) }
+    }
 
     private val GENERIC = setOf("beta", "android", "app", "mobile", "tv", "client", "player", "release", "debug", "free", "pro", "lite", "tablet", "phone", "music", "mediaclient", "livingroom", "androidtv", "ninja")
 
@@ -158,4 +181,75 @@ internal object GlobalPlayer {
         setInt(R.id.gp_state, "setColorFilter", 0xFF8A8A8E.toInt())
         on(R.id.gp_prev, "previous"); on(R.id.gp_next, "next"); on(R.id.gp_play, if (r.playing) "pause" else "play")
     }
+}
+
+/**
+ * Global Player's "Reorder" / "Ordenar": every device Joint Remote knows, dragged into the order the widget shows them
+ * (by the handle on the left, or a long press). Saved in the launcher by device id; devices it hasn't seen go at the end.
+ */
+class GlobalPlayerOrder : android.app.Activity() {
+    private val devices = mutableListOf<Pair<String, String>>() // id, name
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val es = GlobalPlayer.es(this)
+        val status = android.widget.TextView(this).apply {
+            setTextColor(TEXT_MUTED); textSize = 14f; text = if (es) "Cargando…" else "Loading…"; setPadding(0, dp(8), 0, dp(12))
+        }
+        val rv = androidx.recyclerview.widget.RecyclerView(this).apply { layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this@GlobalPlayerOrder) }
+        lateinit var drag: androidx.recyclerview.widget.ItemTouchHelper
+        val adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+            override fun getItemCount() = devices.size
+            override fun onCreateViewHolder(p: android.view.ViewGroup, t: Int): androidx.recyclerview.widget.RecyclerView.ViewHolder {
+                val handle = android.widget.ImageView(this@GlobalPlayerOrder).apply { setImageResource(R.drawable.ic_rows); setColorFilter(TEXT_MUTED) }
+                val name = android.widget.TextView(this@GlobalPlayerOrder).apply { setTextColor(android.graphics.Color.WHITE); textSize = 17f }
+                val row = android.widget.LinearLayout(this@GlobalPlayerOrder).apply {
+                    gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(14), dp(12), dp(14))
+                    background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xFF1C1C1F.toInt()) }
+                    // the handle on the LEFT: Mau is left-handed
+                    addView(handle, android.widget.LinearLayout.LayoutParams(dp(28), dp(28)))
+                    addView(name, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
+                    layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                }
+                return object : androidx.recyclerview.widget.RecyclerView.ViewHolder(row) {}.also { h ->
+                    @Suppress("ClickableViewAccessibility")
+                    handle.setOnTouchListener { _, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) drag.startDrag(h); false }
+                }
+            }
+            override fun onBindViewHolder(h: androidx.recyclerview.widget.RecyclerView.ViewHolder, pos: Int) {
+                ((h.itemView as android.view.ViewGroup).getChildAt(1) as android.widget.TextView).text = devices[pos].second
+            }
+        }
+        rv.adapter = adapter
+        drag = androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+            androidx.recyclerview.widget.ItemTouchHelper.UP or androidx.recyclerview.widget.ItemTouchHelper.DOWN, 0) {
+            override fun onMove(r: androidx.recyclerview.widget.RecyclerView, a: androidx.recyclerview.widget.RecyclerView.ViewHolder, t: androidx.recyclerview.widget.RecyclerView.ViewHolder): Boolean {
+                val from = a.bindingAdapterPosition; val to = t.bindingAdapterPosition
+                devices.add(to, devices.removeAt(from)); adapter.notifyItemMoved(from, to)
+                GlobalPlayer.saveOrder(this@GlobalPlayerOrder, devices.map { it.first })
+                return true
+            }
+            override fun onSwiped(h: androidx.recyclerview.widget.RecyclerView.ViewHolder, d: Int) = Unit
+        }).also { it.attachToRecyclerView(rv) }
+        setContentView(android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(BG); setPadding(dp(24), dp(20), dp(24), dp(20))
+            addView(android.widget.TextView(this@GlobalPlayerOrder).apply {
+                setTextColor(android.graphics.Color.WHITE); textSize = 24f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+                text = if (es) "Ordenar dispositivos" else "Reorder devices"
+            })
+            addView(status)
+            addView(rv, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+        })
+        Thread {
+            val all = runCatching { GlobalPlayer.ordered(this, GlobalPlayer.all(this)) }.getOrNull()
+            runOnUiThread {
+                if (all == null) { status.text = if (es) "Joint Remote no disponible" else "Joint Remote not available"; return@runOnUiThread }
+                devices.clear(); devices.addAll(all); adapter.notifyDataSetChanged()
+                status.text = if (es) "Arrastra desde ≡ para cambiar el orden" else "Drag by ≡ to change the order"
+            }
+        }.start()
+    }
+
+    // the widget shows the new order as soon as you leave
+    override fun onPause() { super.onPause(); Thread { runCatching { GlobalPlayer.refresh(this) } }.start() }
 }

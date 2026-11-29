@@ -11,4 +11,9 @@ class GlobalPlayerTest {
         assertEquals("Netflix", GlobalPlayer.nameOf("com.netflix.mediaclient"))
         assertEquals("Flux", GlobalPlayer.nameOf("com.mau.flux.tablet.music"))
     }
+
+    @Test fun ownOrderFirstNewOnesAtTheEnd() {
+        val jr = listOf("tv", "pad", "new1", "mac", "new2") // Joint Remote's order
+        assertEquals(listOf("mac", "tv", "pad", "new1", "new2"), GlobalPlayer.sortBy(listOf("mac", "tv", "pad", "gone"), jr) { it })
+    }
 }
