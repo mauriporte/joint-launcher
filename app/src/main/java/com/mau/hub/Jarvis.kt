@@ -51,7 +51,7 @@ object Jarvis {
     /** Redraws every placed assistant widget: Android keeps a placed widget's old look across app updates (Luna's kept "Jarvis"). */
     fun refreshWidgets(c: Context) {
         val m = AppWidgetManager.getInstance(c)
-        listOf(JarvisChatWidget(), JarvisVoiceWidget(), JarvisAgentChatWidget(), JarvisAgentVoiceWidget()).forEach {
+        listOf(JarvisChatWidget(), JarvisVoiceWidget(), JarvisAgentChatWidget(), JarvisAgentVoiceWidget(), GlobalPlayerWidget()).forEach {
             it.onUpdate(c, m, m.getAppWidgetIds(android.content.ComponentName(c, it.javaClass)))
         }
     }

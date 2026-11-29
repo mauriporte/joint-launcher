@@ -6,6 +6,7 @@
     <!-- tablet dashboard: Projects lists the notes vault Syncthing keeps in Documents (granted by hand: All files access) -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" /> <!-- the "Voice to Luna" / "Voice to Jarvis" widgets -->
+    <uses-permission android:name="com.mau.remote.permission.PLAYER" /> <!-- Global Player: Joint Remote's device list (same signing key) -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" /> <!-- Settings: the background picture on the lock screen too -->
     <!-- the TV's own network address, for the phone sign-in page's QR code -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -45,6 +46,7 @@
         <package android:name="com.hulu.plus" />
         <package android:name="es.filmin.app" />
         <package android:name="io.homeassistant.companion.android" /> <!-- Home Herald opens the edition there -->
+        <package android:name="com.mau.remote" /> <!-- Global Player reads Joint Remote's device list -->
         <!-- icon packs (ADW / Nova format), for app icons -->
         <intent>
             <action android:name="org.adw.launcher.THEMES" />
@@ -167,6 +169,16 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/jarvis_voice_info" />
         </receiver>
+        <!-- Global Player: every network device's playback, from Joint Remote (tablet and phone) -->
+        <receiver android:name=".GlobalPlayerWidget" android:label="Global Player" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/gp_widget_info" />
+        </receiver>
+        <!-- Joint Remote's change notice; only an app signed like Joint Remote may send it -->
+        <receiver android:name=".GlobalPlayerWidget$Changed" android:exported="true" android:permission="com.mau.remote.permission.PLAYER">
+            <intent-filter><action android:name="com.mau.remote.NOW_CHANGED" /></intent-filter>
+        </receiver>
+        <service android:name=".GlobalPlayerService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <activity android:name=".JarvisChat" android:exported="false" android:label="Luna" android:taskAffinity=".jarvis"
             android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".JarvisVoice" android:exported="false" android:label="Voice to Luna" android:taskAffinity=".jarvis"
