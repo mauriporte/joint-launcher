@@ -95,9 +95,22 @@ internal object GlobalPlayer {
         Accent.load(c)
         val m = AppWidgetManager.getInstance(c)
         val ids = m.getAppWidgetIds(ComponentName(c, GlobalPlayerWidget::class.java)).takeIf { it.isNotEmpty() } ?: return
-        val v = views(c, read(c).also { last = it })
-        ids.forEach { m.updateAppWidget(it, v) }
+        val rows = read(c).also { last = it }
+        ids.forEach { m.updateAppWidget(it, views(c, rows)) }
+        // Joint Remote restarting (its own update) fails the read or answers empty, and its watch list dies with it: try again
+        // a few times, signing up again, instead of showing "not available" until something else redraws (29/11, JR 0.49)
+        if ((rows.isEmpty() || rows.first().id == null) && retrying.compareAndSet(false, true)) Thread {
+            try {
+                for (i in 1..4) {
+                    Thread.sleep(5000)
+                    runCatching { call(c, "watch") }
+                    val again = read(c)
+                    if (again.isNotEmpty() && again.first().id != null) { last = again; ids.forEach { m.updateAppWidget(it, views(c, again)) }; break }
+                }
+            } finally { retrying.set(false) }
+        }.start()
     }
+    private val retrying = java.util.concurrent.atomic.AtomicBoolean(false)
 
     // done is null when onUpdate is called directly (Jarvis.refreshWidgets after an update): goAsync() only works inside onReceive
     fun refreshAsync(c: Context, done: android.content.BroadcastReceiver.PendingResult?) =
