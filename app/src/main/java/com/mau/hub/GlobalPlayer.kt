@@ -37,6 +37,12 @@ class GlobalPlayerWidget : AppWidgetProvider() {
             }.start()
             return
         }
+        if (i.action == GlobalPlayer.DRAWER) {
+            val dev = i.getStringExtra("device") ?: return
+            GlobalPlayer.toggleDrawer(c, dev); val done = goAsync()
+            Thread { try { runCatching { GlobalPlayer.redraw(c) } } finally { done.finish() } }.start()
+            return
+        }
         if (i.action == GlobalPlayer.REFRESH) { GlobalPlayer.bg { GlobalPlayer.call(c, "watch") }; GlobalPlayer.refreshAsync(c, goAsync()); return }
         super.onReceive(c, i)
     }
@@ -50,6 +56,23 @@ class GlobalPlayerWidget : AppWidgetProvider() {
 internal object GlobalPlayer {
     const val SEND = "com.mau.hub.GP_SEND"
     const val REFRESH = "com.mau.hub.GP_REFRESH"
+    const val DRAWER = "com.mau.hub.GP_DRAWER"
+
+    /** Devices whose Controls drawer is open (kept in the launcher, so it survives redraws). */
+    fun openDrawers(c: Context): Set<String> = prefs(c).getStringSet("gp_drawers", null) ?: emptySet()
+    fun toggleDrawer(c: Context, id: String) {
+        val now = openDrawers(c).toMutableSet().apply { if (!add(id)) remove(id) }
+        prefs(c).edit().putStringSet("gp_drawers", now).apply()
+    }
+    @Volatile private var last: List<Row>? = null // the last read, so opening a drawer redraws at once
+
+    /** Redraws from the last read (no 3 s query); reads again if there is none. */
+    fun redraw(c: Context) {
+        val rows = last ?: return refresh(c)
+        val m = AppWidgetManager.getInstance(c)
+        val v = views(c, rows)
+        m.getAppWidgetIds(ComponentName(c, GlobalPlayerWidget::class.java)).forEach { m.updateAppWidget(it, v) }
+    }
     private val URI get() = Uri.parse("content://com.mau.remote.now/devices") // a getter: unit tests have no Uri
     private const val AUTH = "com.mau.remote.now"
 
@@ -72,7 +95,7 @@ internal object GlobalPlayer {
         Accent.load(c)
         val m = AppWidgetManager.getInstance(c)
         val ids = m.getAppWidgetIds(ComponentName(c, GlobalPlayerWidget::class.java)).takeIf { it.isNotEmpty() } ?: return
-        val v = views(c, read(c))
+        val v = views(c, read(c).also { last = it })
         ids.forEach { m.updateAppWidget(it, v) }
     }
 
@@ -154,15 +177,18 @@ internal object GlobalPlayer {
     fun row(c: Context, r: Row) = RemoteViews(c.packageName, R.layout.gp_row).apply {
         val es = es(c)
         setTextViewText(R.id.gp_device, listOfNotNull(r.name, r.app?.let { appName(c, it) }?.takeIf { r.id != null },
-            (if (es) "sin conexión" else "offline").takeIf { r.offline }).joinToString(" · ")) // app: Joint Remote's app_label first, else the package (named here)
+            (if (es) "sin conexión" else "offline").takeIf { r.offline }).joinToString(" - ")) // app: Joint Remote's app_label first, else the package (named here)
         setFloat(R.id.gp_row, "setAlpha", if (r.offline) 0.45f else 1f)
         val song = listOfNotNull(r.title, r.artist).filter { it.isNotBlank() }.joinToString(" — ")
         setTextViewText(R.id.gp_song, song)
         setViewVisibility(R.id.gp_song, if (song.isEmpty()) View.GONE else View.VISIBLE) // idle lines: no empty title line
-        val controls = if (r.id == null || !r.active || r.offline) View.GONE else View.VISIBLE
-        listOf(R.id.gp_prev, R.id.gp_play, R.id.gp_next, R.id.gp_state).forEach { setViewVisibility(it, controls) }
-        // one row of buttons (fewer lines, so every device fits): projectM's, then the Open ones
-        setViewVisibility(R.id.gp_vis, if (r.projectm || r.hasMusic || r.hasPm) View.VISIBLE else View.GONE)
+        val media = r.id != null && r.active && !r.offline
+        setViewVisibility(R.id.gp_state, if (media) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.gp_controls, if (media) View.VISIBLE else View.GONE)
+        // the media buttons live in a drawer, opened per device by "Controls" (Mau's layout)
+        setViewVisibility(R.id.gp_drawer, if (media && r.id in openDrawers(c)) View.VISIBLE else View.GONE)
+        // one row of buttons: Follow, Open Flux Music, Open projectM, Vis −, Vis +, Lock, Controls
+        setViewVisibility(R.id.gp_vis, if (media || r.projectm || r.hasMusic || r.hasPm) View.VISIBLE else View.GONE)
         listOf(R.id.gp_vis_prev, R.id.gp_vis_next, R.id.gp_vis_lock).forEach { setViewVisibility(it, if (r.projectm) View.VISIBLE else View.GONE) }
         setViewVisibility(R.id.gp_vis_follow, if (r.projectm) View.VISIBLE else View.GONE) // like the other vis buttons; unknown shows as off
         setViewVisibility(R.id.gp_open_music, if (r.hasMusic) View.VISIBLE else View.GONE)
@@ -174,8 +200,14 @@ internal object GlobalPlayer {
         setTextViewText(R.id.gp_open_music, if (es) "Abrir Flux Music" else "Open Flux Music")
         setTextViewText(R.id.gp_open_pm, if (es) "Abrir projectM" else "Open projectM")
         on(R.id.gp_open_music, "launch_flux_music"); on(R.id.gp_open_pm, "launch_projectm")
-        setTextViewText(R.id.gp_vis_prev, if (es) "Vis anterior" else "Previous vis")
-        setTextViewText(R.id.gp_vis_next, if (es) "Vis siguiente" else "Next vis")
+        setTextViewText(R.id.gp_vis_prev, "Vis −")
+        setTextViewText(R.id.gp_vis_next, "Vis +")
+        val open = r.id in openDrawers(c)
+        setTextViewText(R.id.gp_controls, (if (open) "▴ " else "▾ ") + if (es) "Controles" else "Controls")
+        setInt(R.id.gp_controls, "setBackgroundResource", if (open) R.drawable.gp_btn_on else R.drawable.gp_btn)
+        setOnClickPendingIntent(R.id.gp_controls, PendingIntent.getBroadcast(c, "${r.id}|drawer".hashCode(),
+            Intent(c, GlobalPlayerWidget::class.java).setAction(DRAWER).putExtra("device", r.id),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         setTextViewText(R.id.gp_vis_lock, when {
             // short enough to always fit in a row of five (Mau: every button readable)
             r.visLocked -> if (es) "🔒 Bloqueada" else "🔒 Locked"
@@ -188,7 +220,7 @@ internal object GlobalPlayer {
         on(R.id.gp_vis_follow, "vis_follow")
         // projectM can run on an idle device: its buttons are set above, before the media controls
         if (!r.active) return@apply
-        // the button does the real next step; the small icon at the end says what it's really doing now
+        // the drawer's middle button does the real next step; the small icon by the name says what it's really doing now
         setImageViewResource(R.id.gp_play, if (r.playing) R.drawable.ic_pause else R.drawable.ic_play)
         setInt(R.id.gp_play, "setColorFilter", ACCENT)
         setImageViewResource(R.id.gp_state, if (r.playing) R.drawable.ic_play else R.drawable.ic_pause)
