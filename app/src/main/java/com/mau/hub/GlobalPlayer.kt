@@ -106,7 +106,8 @@ internal object GlobalPlayer {
                     // erroring (no answer, e.g. its Joint Remote lost notification access), a greyed line saying so
                     val off = state == "offline"
                     add(Row(s("id") ?: continue, s("name") ?: "?", s("app").takeUnless { off }, s("title").takeUnless { off }, s("artist").takeUnless { off },
-                        state != "paused", !off && n("projectm") == 1, n("vis_locked") == 1, state in SHOWN, music && !off, pm && !off, off))
+                        state != "paused", !off && (n("projectm") == 1 || pm), n("vis_locked") == 1, // vis buttons wherever projectM is installed (Mau), not only when Joint Remote sees it running
+                        state in SHOWN, music && !off, pm && !off, off))
                 }
             }
         }.let { rows -> ordered(c, rows) { it.id } }
