@@ -164,7 +164,7 @@ internal object GlobalPlayer {
         // one row of buttons (fewer lines, so every device fits): projectM's, then the Open ones
         setViewVisibility(R.id.gp_vis, if (r.projectm || r.hasMusic || r.hasPm) View.VISIBLE else View.GONE)
         listOf(R.id.gp_vis_prev, R.id.gp_vis_next, R.id.gp_vis_lock).forEach { setViewVisibility(it, if (r.projectm) View.VISIBLE else View.GONE) }
-        setViewVisibility(R.id.gp_vis_follow, if (r.projectm && r.follow != null) View.VISIBLE else View.GONE) // only once Joint Remote (0.44) reports it
+        setViewVisibility(R.id.gp_vis_follow, if (r.projectm) View.VISIBLE else View.GONE) // like the other vis buttons; unknown shows as off
         setViewVisibility(R.id.gp_open_music, if (r.hasMusic) View.VISIBLE else View.GONE)
         setViewVisibility(R.id.gp_open_pm, if (r.hasPm) View.VISIBLE else View.GONE)
         if (r.id == null) return@apply
