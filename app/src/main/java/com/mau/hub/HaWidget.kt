@@ -151,6 +151,10 @@ class HaWidget : AppWidgetProvider() {
             val m = AppWidgetManager.getInstance(app)
             val ids = m.getAppWidgetIds(ComponentName(app, HaWidget::class.java))
             if (ids.isEmpty()) { done?.finish(); return }
+            // the broadcast is let go at once: APPWIDGET_UPDATE is a foreground broadcast (10 s), and HA plus the camera
+            // stills can take longer while the launcher starts, which showed "not responding" (tablet and F5, 29/11).
+            // The launcher is Home, so its process stays alive for the redraw anyway.
+            done?.finish()
             Thread {
                 try {
                     if (delayMs > 0) Thread.sleep(delayMs)
@@ -163,7 +167,7 @@ class HaWidget : AppWidgetProvider() {
                         snapshot(app, t.entities[0], 240)?.let { t.entities[0] to it }
                     }.toMap()
                     ids.forEach { m.updateAppWidget(it, views(app, m.getAppWidgetOptions(it))) }
-                } finally { done?.finish() }
+                } catch (_: Exception) {}
             }.start()
         }
 
