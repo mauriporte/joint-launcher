@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- one device: controls on the LEFT (Mau is left-handed), then name · app and the title, the real state at the end;
      under it, projectM's buttons where it runs, and Open Flux Music / Open projectM where installed -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/gp_row"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
     android:background="@drawable/gp_btn" android:padding="8dp" android:layout_marginBottom="6dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">

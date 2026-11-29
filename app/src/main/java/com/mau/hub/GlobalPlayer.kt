@@ -56,7 +56,7 @@ internal object GlobalPlayer {
     /** One device; [id] is null for the "Joint Remote not available" line. */
     data class Row(val id: String?, val name: String, val app: String?, val title: String?, val artist: String?,
                    val playing: Boolean, val projectm: Boolean, val visLocked: Boolean,
-                   val active: Boolean = true, val hasMusic: Boolean = false, val hasPm: Boolean = false)
+                   val active: Boolean = true, val hasMusic: Boolean = false, val hasPm: Boolean = false, val offline: Boolean = false)
 
     fun es(c: Context) = c.getSharedPreferences("hub", Context.MODE_PRIVATE).getString("lang", "auto")
         .let { if (it == "en" || it == "es") it == "es" else java.util.Locale.getDefault().language == "es" }
@@ -93,7 +93,7 @@ internal object GlobalPlayer {
             Intent(c, GlobalPlayerWidget::class.java).setAction(REFRESH), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
     }
 
-    /** Devices playing or paused, plus idle ones with Flux Music or projectM to open, in Joint Remote's order; a single "not available" line when the query fails. */
+    /** Every device Joint Remote knows (offline ones greyed), in Joint Remote's order; a single "not available" line when the query fails. */
     fun read(c: Context): List<Row> = try {
         c.contentResolver.query(URI, null, null, null, null)!!.use { cur ->
             fun s(col: String) = cur.getColumnIndex(col).takeIf { it >= 0 && !cur.isNull(it) }?.let(cur::getString)
@@ -102,10 +102,11 @@ internal object GlobalPlayer {
                 while (cur.moveToNext()) {
                     val state = s("state") ?: continue
                     val music = n("has_flux_music") == 1; val pm = n("has_projectm") == 1 // contract v3
-                    // playing or paused: the whole line; idle but answering: only its Open buttons (Mau: "for every device")
-                    if (state !in SHOWN && (state == "offline" || !(music || pm || n("projectm") == 1))) continue
-                    add(Row(s("id") ?: continue, s("name") ?: "?", s("app"), s("title"), s("artist"),
-                        state != "paused", n("projectm") == 1, n("vis_locked") == 1, state in SHOWN, music, pm))
+                    // every device shows (Mau): playing or paused, the whole line; idle, its Open buttons; offline or
+                    // erroring (no answer, e.g. its Joint Remote lost notification access), a greyed line saying so
+                    val off = state == "offline"
+                    add(Row(s("id") ?: continue, s("name") ?: "?", s("app").takeUnless { off }, s("title").takeUnless { off }, s("artist").takeUnless { off },
+                        state != "paused", !off && n("projectm") == 1, n("vis_locked") == 1, state in SHOWN, music && !off, pm && !off, off))
                 }
             }
         }.let { rows -> ordered(c, rows) { it.id } }
@@ -148,11 +149,13 @@ internal object GlobalPlayer {
 
     fun row(c: Context, r: Row) = RemoteViews(c.packageName, R.layout.gp_row).apply {
         val es = es(c)
-        setTextViewText(R.id.gp_device, listOfNotNull(r.name, r.app?.let { appName(c, it) }?.takeIf { r.id != null }).joinToString(" · "))
+        setTextViewText(R.id.gp_device, listOfNotNull(r.name, r.app?.let { appName(c, it) }?.takeIf { r.id != null },
+            (if (es) "sin conexión" else "offline").takeIf { r.offline }).joinToString(" · "))
+        setFloat(R.id.gp_row, "setAlpha", if (r.offline) 0.45f else 1f)
         val song = listOfNotNull(r.title, r.artist).filter { it.isNotBlank() }.joinToString(" — ")
         setTextViewText(R.id.gp_song, song)
         setViewVisibility(R.id.gp_song, if (song.isEmpty()) View.GONE else View.VISIBLE) // idle lines: no empty title line
-        val controls = if (r.id == null || !r.active) View.GONE else View.VISIBLE
+        val controls = if (r.id == null || !r.active || r.offline) View.GONE else View.VISIBLE
         listOf(R.id.gp_prev, R.id.gp_play, R.id.gp_next, R.id.gp_state).forEach { setViewVisibility(it, controls) }
         setViewVisibility(R.id.gp_vis, if (r.projectm) View.VISIBLE else View.GONE)
         setViewVisibility(R.id.gp_open, if (r.hasMusic || r.hasPm) View.VISIBLE else View.GONE)
