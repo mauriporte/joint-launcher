@@ -213,11 +213,12 @@ internal object GlobalPlayer {
             r.visLocked -> if (es) "🔒 Bloqueada" else "🔒 Locked"
             else -> if (es) "🔓 Bloquear" else "🔓 Lock"
         })
-        on(R.id.gp_vis_prev, "vis_prev"); on(R.id.gp_vis_next, "vis_next"); on(R.id.gp_vis_lock, "vis_lock")
+        // lock and follow send the state they want, not a toggle: a message arriving twice can't undo the press (contract v7, Joint Remote 0.48)
+        on(R.id.gp_vis_prev, "vis_prev"); on(R.id.gp_vis_next, "vis_next"); on(R.id.gp_vis_lock, if (r.visLocked) "vis_lock_off" else "vis_lock_on")
         // its real state: following shows whatever projectM changed last (e.g. on the phone in use)
         setTextViewText(R.id.gp_vis_follow, if (r.follow == true) (if (es) "🔗 Siguiendo" else "🔗 Following") else (if (es) "🔗 Seguir" else "🔗 Follow"))
         setInt(R.id.gp_vis_follow, "setBackgroundResource", if (r.follow == true) R.drawable.gp_btn_on else R.drawable.gp_btn)
-        on(R.id.gp_vis_follow, "vis_follow")
+        on(R.id.gp_vis_follow, if (r.follow == true) "vis_follow_off" else "vis_follow_on")
         // projectM can run on an idle device: its buttons are set above, before the media controls
         if (!r.active) return@apply
         // the drawer's middle button does the real next step; the small icon by the name says what it's really doing now
