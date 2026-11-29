@@ -178,7 +178,6 @@
         <receiver android:name=".GlobalPlayerWidget$Changed" android:exported="true" android:permission="com.mau.remote.permission.PLAYER">
             <intent-filter><action android:name="com.mau.remote.NOW_CHANGED" /></intent-filter>
         </receiver>
-        <service android:name=".GlobalPlayerService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <activity android:name=".JarvisChat" android:exported="false" android:label="Luna" android:taskAffinity=".jarvis"
             android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".JarvisVoice" android:exported="false" android:label="Voice to Luna" android:taskAffinity=".jarvis"
