@@ -52,6 +52,9 @@ object Sources {
     /** What failed and why, in words, for a row that couldn't load. */
     fun explain(e: Throwable): String {
         if (e !is FetchError) return e.message ?: e.javaClass.simpleName
+        // the token endpoint refusing a refresh (invalid_grant): the sign-in expired or was revoked
+        if (e.code == 400 && (e.host.endsWith("oauth2.googleapis.com") || e.host.endsWith("accounts.spotify.com")))
+            return "${e.host} answered 400: the sign-in expired. Settings → Connect accounts to sign in again"
         val why = when (e.code) {
             null -> when (e.cause) {
                 is java.net.UnknownHostException -> "can't find it (no internet, or the address is wrong)"
