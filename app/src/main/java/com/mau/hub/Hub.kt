@@ -66,7 +66,13 @@ class Hub(val ctx: Context) {
         val form = mutableMapOf("grant_type" to "refresh_token", "refresh_token" to refresh, "client_id" to prefs.getString("${svc}_client_id", "")!!)
         prefs.getString("${svc}_client_secret", null)?.let { form["client_secret"] = it }
         val url = if (svc == "google") "https://oauth2.googleapis.com/token" else "https://accounts.spotify.com/api/token"
-        val (access, rotated) = Sources.refresh(url, form)
+        val (access, rotated) = try { Sources.refresh(url, form) } catch (e: Sources.FetchError) {
+            // the token endpoint answering 400 (invalid_grant: revoked, password changed, a Google app still in Testing whose
+            // tokens last 7 days; or invalid_client): it never recovers by itself, so forget it; Home then offers Connect again
+            // (the TV's way, Mau 30/11)
+            if (e.code == 400) { prefs.edit().remove("${svc}_refresh").apply(); throw Sources.SignInExpired(svc) }
+            throw e
+        }
         rotated?.let { prefs.edit().putString("${svc}_refresh", it).apply() }
         accessTokens[svc] = access to System.currentTimeMillis() + 50 * 60_000
         return access

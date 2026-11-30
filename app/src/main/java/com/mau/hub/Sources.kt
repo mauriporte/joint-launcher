@@ -49,8 +49,12 @@ object Sources {
         } catch (e: java.io.IOException) { throw FetchError(host, null, e) }
     }
 
+    /** The account's sign-in is gone for good (its refresh was refused): Home offers Connect again instead of a row error. */
+    class SignInExpired(val svc: String) : Exception("$svc sign-in expired")
+
     /** What failed and why, in words, for a row that couldn't load. */
     fun explain(e: Throwable): String {
+        if (e is SignInExpired) return "${if (e.svc == "google") "YouTube" else "Spotify"} sign-in expired: sign in again from Connect"
         if (e !is FetchError) return e.message ?: e.javaClass.simpleName
         // the token endpoint refusing a refresh (invalid_grant): the sign-in expired or was revoked
         if (e.code == 400 && (e.host.endsWith("oauth2.googleapis.com") || e.host.endsWith("accounts.spotify.com")))

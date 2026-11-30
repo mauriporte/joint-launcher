@@ -44,6 +44,7 @@ class HaRow(id: Long) : RowModel(id)
 class Rows(private val a: MainActivity) {
     private val models = mutableListOf<RowModel>()
     private val failed = LinkedHashMap<Long, Runnable>() // rows showing an error (nothing cached) -> their retry
+    private var reloading = false // one Home reload when a sign-in turns out expired, however many rows find it
     private var nextId = 0L
     private val tilePool = RecyclerView.RecycledViewPool().apply {
         CardKind.entries.forEach { setMaxRecycledViews(it.ordinal, 40); setMaxRecycledViews(it.ordinal + RANKED, 12) }
@@ -146,6 +147,12 @@ class Rows(private val a: MainActivity) {
                     if (items.isNotEmpty()) { failed.remove(row.id); if (fresh != cached) { cached = fresh; show(items) } }
                     // fetched fine but empty (e.g. no favourites any more): the saved copy is out of date, hide the row
                     else if (errors.isEmpty()) { cacheFile?.delete(); failed.remove(row.id); remove(row) }
+                    // the account's sign-in is gone (like the TV): no error on the row, no retries; Home reloads once and shows
+                    // that account's Connect tile at the top of the strips instead (Mau 30/11)
+                    else if (errors.all { it is Sources.SignInExpired }) {
+                        cacheFile?.delete(); failed.remove(row.id); remove(row)
+                        if (a.tab == Tab.HOME && !reloading) { reloading = true; hub.main.post { reloading = false; a.loadHome() } }
+                    }
                     else if (cached == null) { // nothing cached and nothing fetched: say why
                         // e.g. Jellyfin answers 503 for minutes while it starts: retry with backoff, and on every return to Home
                         val wait = 15_000L shl attempt++.coerceAtMost(4) // 15s, 30s, 1m, 2m, then every 4m
