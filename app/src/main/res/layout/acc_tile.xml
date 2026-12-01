@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- one MauHome Acciones tile: icon in a tinted round badge, an Open pill top right for a tile with a page, name and state at the bottom -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ha_tile" android:layout_width="match_parent" android:layout_height="100dp"
+    android:background="@drawable/ha_tile_off" android:padding="10dp">
+    <ImageView android:id="@+id/ha_badge" android:layout_width="34dp" android:layout_height="34dp"
+        android:src="@drawable/ha_badge" android:alpha="0.18" />
+    <ImageView android:id="@+id/ha_icon" android:layout_width="34dp" android:layout_height="34dp" android:padding="7dp" />
+    <TextView android:id="@+id/acc_extra" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|end" android:layout_margin="-4dp" android:background="@drawable/ha_tile_off"
+        android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="5dp" android:paddingBottom="5dp"
+        android:textColor="#FFF2F2F2" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom" android:orientation="vertical">
+        <TextView android:id="@+id/ha_name" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:singleLine="true" android:textSize="14sp" android:textStyle="bold"
+            android:shadowColor="#CC000000" android:shadowRadius="6" />
+        <TextView android:id="@+id/ha_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:singleLine="true" android:textSize="12sp"
+            android:shadowColor="#CC000000" android:shadowRadius="6" />
+    </LinearLayout>
+</FrameLayout>

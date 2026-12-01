@@ -144,6 +144,13 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/ha_widget_info" />
         </receiver>
+        <!-- MauHome Acciones: the house's run-once buttons (scans, pages, Botones, Flux) and the Luna lamp's mode -->
+        <receiver android:name=".ActionsWidget" android:label="MauHome Acciones" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/acc_widget_info" />
+        </receiver>
         <!-- Home Herald: the house's daily newspaper from HA (tablet and phone) -->
         <receiver android:name=".HeraldWidget" android:label="Home Herald" android:exported="false">
             <intent-filter>
@@ -192,6 +199,8 @@
         <!-- MauHome's tile editor (the widget's pencil, or Settings) -->
         <activity android:name=".HaTiles" android:exported="false" android:label="MauHome tiles"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".ActionsTap" android:exported="false" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".HaTap" android:exported="false" android:excludeFromRecents="true"
             android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 

@@ -1,0 +1,9 @@
+{
+ "tiles": [
+  {"name": "Scan ideas", "icon": "camera", "kind": "PRESS", "entity": "input_button.scan_ideas"},
+  {"name": "House report", "icon": "monitor", "kind": "PRESS", "entity": "input_button.house_report", "open": "https://cloud.example.com/report.html"},
+  {"name": "Button 1", "icon": "bulb", "kind": "AUTO", "entity": "automation.button_1_bedroom_light"},
+  {"name": "Start Flux", "icon": "music", "kind": "FLUX", "entity": "sensor.flux_tiles", "tile": 7}
+ ],
+ "mode": "select.lamp_animation_style"
+}
