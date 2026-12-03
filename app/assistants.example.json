@@ -3,5 +3,5 @@
   "voice_es": "es_ES-davefx-medium", "voice_en": "en_US-amy-medium", "reply_by": "input_select.who_answers", "language": "select.assistant_language"},
  "jarvis": {"name": "Jarvis", "agent": "conversation.my_agent", "pipeline": "",
   "voice_es": "es_ES-davefx-medium", "voice_en": "en_GB-alan-medium", "reply_by": ""},
- "ptt": {"device_id": "this_device_id_in_home_assistant", "pipeline_es": "spanish_pipeline_with_tts", "pipeline_en": "english_pipeline_with_tts"}
+ "ptt": {"device_id": "this_device_id_in_home_assistant", "device_ids": {"MODEL_OR_MAKER": "that_device_id"}, "pipeline_es": "spanish_pipeline_with_tts", "pipeline_en": "english_pipeline_with_tts"}
 }

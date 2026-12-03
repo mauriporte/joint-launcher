@@ -25,4 +25,12 @@ class PttTest {
         assertTrue(o.getJSONObject("ptt").has("device_id"))
         assertTrue(o.getJSONObject("ptt").has("pipeline_es") && o.getJSONObject("ptt").has("pipeline_en"))
     }
+
+    @Test fun deviceIdPerPhone() {
+        val ptt = org.json.JSONObject("""{"device_id":"fallback","device_ids":{"MODEL1":"by_model","oneplus":"by_maker"}}""")
+        assertEquals("by_model", Ptt.deviceId(ptt, "MODEL1", "Xiaomi"))
+        assertEquals("by_maker", Ptt.deviceId(ptt, "ONE A2003", "OnePlus"))
+        assertEquals("fallback", Ptt.deviceId(ptt, "Other", "Samsung"))
+        assertEquals("only", Ptt.deviceId(org.json.JSONObject("""{"device_id":"only"}"""), "X", "Y"))
+    }
 }

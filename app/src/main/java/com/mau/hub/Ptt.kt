@@ -47,6 +47,11 @@ internal object Ptt {
 
     private fun conf(c: Context) = Jarvis.config(c).optJSONObject("ptt") ?: JSONObject()
 
+    /** This device's HA device_id: one build serves both phones, so "device_ids" maps a model or maker to its own id. */
+    internal fun deviceId(ptt: JSONObject, model: String = android.os.Build.MODEL, maker: String = android.os.Build.MANUFACTURER): String =
+        ptt.optJSONObject("device_ids")?.let { ids -> ids.optString(model).ifEmpty { ids.optString(maker.lowercase()) } }
+            ?.takeIf { it.isNotEmpty() } ?: ptt.optString("device_id")
+
     /**
      * One question through HA's assist pipeline, speech to speech: the microphone's 16 kHz PCM goes up as it's recorded
      * ([audio] gives chunks, null at the end). [opened] gets the socket, so a cancel can close it. Off the UI thread.
@@ -62,7 +67,7 @@ internal object Ptt {
             val run = JSONObject().put("id", 1).put("type", "assist_pipeline/run").put("start_stage", "stt").put("end_stage", "tts")
                 .put("input", JSONObject().put("sample_rate", 16000))
             conf(c).optString(if (es) "pipeline_es" else "pipeline_en").takeIf { it.isNotEmpty() }?.let { run.put("pipeline", it) }
-            conf(c).optString("device_id").takeIf { it.isNotEmpty() }?.let { run.put("device_id", it) } // what makes it PTT for the router
+            deviceId(conf(c)).takeIf { it.isNotEmpty() }?.let { run.put("device_id", it) } // what makes it PTT for the router
             conversation?.let { run.put("conversation_id", it) }
             ws.sendText(run.toString())
             var handler = -1
@@ -188,7 +193,9 @@ class PttPanel : Activity() {
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(0x99000000.toInt())
             setOnClickListener { if (state == State.IDLE || state == State.DONE) finish() } // outside the card
-            addView(card, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(card, if (BuildConfig.FLAVOR == "phone") // phone: low on the left, where Mau's left thumb reaches
+                FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, dp(12), dp(96)) }
+                else FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         })
         Ptt.speaking = { on, kind -> runOnUiThread { heardJr(on, kind) } }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
