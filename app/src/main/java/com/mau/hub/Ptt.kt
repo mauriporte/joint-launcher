@@ -227,9 +227,42 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
      * The button as Joint Launcher's own widget: robot button and pulsing ring sized to the cell, the countdown and what's
      * happening underneath. Recording stops if Home is left (Android takes the microphone back) and when it's removed.
      */
+    private var page: View? = null
+
+    /**
+     * Where Joint Remote draws the reaction for the widget page's button: the free space beside the tile, as tall as the
+     * tile, up to the next widget in those rows or the page's edge; to the right first, else to the left. The owner keeps
+     * that space empty. Also the button's centre (from_x, from_y), where the reaction comes out of. Screen px, measured at
+     * each call (the page may have scrolled); null off the page (the panel) or with no room either side, where Joint
+     * Remote keeps its bottom-centre spot.
+     */
+    private fun beside(): Bundle? {
+        val tile = page?.parent as? View ?: return null
+        val grid = tile.parent as? android.view.ViewGroup ?: return null
+        fun loc(v: View) = IntArray(2).also(v::getLocationOnScreen)
+        val t = loc(tile); val g = loc(grid)
+        val top = t[1]; val bottom = t[1] + tile.height; val tl = t[0]; val tr = t[0] + tile.width
+        var right = g[0] + grid.width; var left = g[0]
+        for (i in 0 until grid.childCount) {
+            val o = grid.getChildAt(i).takeIf { it !== tile && it.visibility == View.VISIBLE } ?: continue
+            val l = loc(o); if (l[1] >= bottom || l[1] + o.height <= top) continue // not in the tile's rows
+            if (l[0] >= tr) right = minOf(right, l[0]) else if (l[0] + o.width <= tl) left = maxOf(left, l[0] + o.width)
+        }
+        val (x, w) = when {
+            right - tr >= act.dp(48) -> tr to right - tr
+            tl - left >= act.dp(48) -> left to tl - left
+            else -> return null
+        }
+        val b = loc(button)
+        return Bundle().apply {
+            putInt("x", x); putInt("y", top); putInt("w", w); putInt("h", tile.height)
+            putInt("from_x", b[0] + button.width / 2); putInt("from_y", b[1] + button.height / 2)
+        }
+    }
+
     fun inline(): View = object : FrameLayout(act) {
         init {
-            onPage = true; status.text = ""
+            onPage = true; status.text = ""; page = this
             addView(ring); addView(button)
             addView(LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -240,7 +273,7 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
         }
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             super.onSizeChanged(w, h, ow, oh)
-            val room = minOf(w, h - act.dp(40)).coerceAtLeast(act.dp(48))
+            val room = minOf(w, h) // the status line sits over the button's lower edge: one cell holds it all
             val b = (room * 0.8f).toInt(); val r = room
             button.setPadding(b / 4, b / 4, b / 4, b / 4)
             post {
@@ -335,7 +368,7 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
         button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         listening(false); count.text = ""
         status.text = t("Luna is thinking…", "Luna está pensando…")
-        if (reaction) Ptt.jr(act, "reaction", "thinking") // Joint Remote's overlay, from the video stored on this device
+        if (reaction) Ptt.jr(act, "reaction", "thinking", beside()) // Joint Remote's overlay, from the video stored on this device
     }
 
     private fun overlayOff() { if (reaction) Thread { Ptt.jr(act, "reaction", "off") }.start() }
@@ -376,7 +409,7 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
                     Hub.cfAccess(a.url).takeIf { it.isNotEmpty() }?.let { h -> putBundle("headers", Bundle().apply { h.forEach { (k, v) -> putString(k, v) } }) }
                 })
                 if (ok?.getBoolean("ok") != true) { overlayOff(); state = State.DONE; status.text = t("Joint Remote couldn't play the answer", "Joint Remote no pudo reproducir la respuesta"); return }
-                if (ok.getBoolean("reaction", reaction)) Ptt.jr(act, "reaction", "answering")
+                if (ok.getBoolean("reaction", reaction)) Ptt.jr(act, "reaction", "answering", beside())
                 finish()
             }
             else -> { overlayOff(); finish() } // played elsewhere («Responde por»), or nothing to say
