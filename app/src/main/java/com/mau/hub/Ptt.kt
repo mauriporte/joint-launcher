@@ -16,7 +16,6 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Gravity
@@ -27,7 +26,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.VideoView
 import org.json.JSONObject
 import java.util.Calendar
 
@@ -135,7 +133,6 @@ class PttPanel : Activity() {
             background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(0xF0141418.toInt()) }
             isClickable = true // taps on the card don't close it
             addView(text(20f, Color.WHITE).apply { text = "Luna" })
-            addView(pad.video, LinearLayout.LayoutParams(dp(256), dp(144)).apply { topMargin = dp(12) })
             addView(FrameLayout(this@PttPanel).apply {
                 addView(pad.ring, FrameLayout.LayoutParams(dp(150), dp(150), Gravity.CENTER))
                 addView(pad.button, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
@@ -185,18 +182,17 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
     private var sendOnUp = false
     private var conversation: String? = null
     private var reaction = true // Joint Remote's per-device setting (default on)
-    private var thinking: Uri? = null
     private var pulse: ValueAnimator? = null
     private val es = ActionsWidget.es(act)
     fun t(en: String, sp: String) = if (es) sp else en
     private val prefs get() = act.getSharedPreferences("hub", Context.MODE_PRIVATE)
     private val colour get() = if (prefs.getBoolean(PttPanel.ACCENT_KEY, false)) ACCENT else ORANGE
     private val ear: (Boolean, String?) -> Unit = { on, kind -> act.runOnUiThread { heardJr(on, kind) } }
-    private val hint get() = t("Tap or hold to talk to Luna", "Toca o mantén para hablar con Luna")
+    private var onPage = false // drawn on the widget page ([inline]): no hint text
+    private val hint get() = if (onPage) "" else t("Tap or hold to talk to Luna", "Toca o mantén para hablar con Luna")
 
     val status: TextView
     val count: TextView
-    val video: VideoView
     val ring: View
     val button: ImageView
 
@@ -213,7 +209,6 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
         Accent.load(act)
         status = act.text(17f, Color.WHITE).apply { gravity = Gravity.CENTER; text = hint }
         count = act.text(14f, TEXT_MUTED).apply { gravity = Gravity.CENTER }
-        video = VideoView(act).apply { visibility = View.GONE; setOnPreparedListener { it.isLooping = true; it.setVolume(0f, 0f) } }
         ring = View(act).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(act.dp(4), colour) }
             alpha = 0f
@@ -224,14 +219,8 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
             contentDescription = t("Talk to Luna", "Hablar con Luna")
             setOnTouchListener { v, e -> touch(v, e); true }
         }
-        Thread { // Joint Remote's reaction setting, and the «pensando» video from the clip manifest
-            reaction = Ptt.jr(act, "is_speaking")?.getBoolean("reaction", true) ?: true
-            thinking = runCatching {
-                val base = HaWidget.base(act)
-                val m = JSONObject(Sources.get("$base/local/jarvis/clips/manifest.json", HaWidget.auth(act)))
-                m.getJSONObject("reactions").getJSONObject("luna").getString("pensando").let { Uri.parse(if (it.startsWith("http")) it else "$base/" + it.trimStart('/')) }
-            }.getOrNull()
-        }.start()
+        // Joint Remote's reaction setting; its overlay plays the reaction videos from the copies it keeps on this device
+        Thread { reaction = Ptt.jr(act, "is_speaking")?.getBoolean("reaction", true) ?: true }.start()
     }
 
     /**
@@ -240,6 +229,7 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
      */
     fun inline(): View = object : FrameLayout(act) {
         init {
+            onPage = true; status.text = ""
             addView(ring); addView(button)
             addView(LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -315,7 +305,6 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
         recording = true; started = SystemClock.uptimeMillis()
         button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         status.text = t("Listening…", "Escuchando…")
-        video.visibility = View.GONE
         listening(true); ticker.run()
         Thread {
             val r = runCatching {
@@ -346,11 +335,13 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
         button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         listening(false); count.text = ""
         status.text = t("Luna is thinking…", "Luna está pensando…")
-        if (reaction && video.parent != null) thinking?.let { video.setVideoURI(it, Hub.cfAccess(it.toString())); video.visibility = View.VISIBLE; video.start() }
+        if (reaction) Ptt.jr(act, "reaction", "thinking") // Joint Remote's overlay, from the video stored on this device
     }
 
+    private fun overlayOff() { if (reaction) Thread { Ptt.jr(act, "reaction", "off") }.start() }
+
     private fun cancel(why: String) {
-        take++; recording = false; runCatching { socket?.close() }
+        overlayOff(); take++; recording = false; runCatching { socket?.close() }
         button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         listening(false); count.text = ""; state = State.IDLE; status.text = why
     }
@@ -369,27 +360,26 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
     }
 
     private fun answered(r: Result<Ptt.Answer>) {
-        video.stopPlayback(); video.visibility = View.GONE
         listening(false); count.text = ""
-        val a = r.getOrElse { state = State.IDLE; status.text = it.message ?: t("Didn't work", "No funcionó"); return }
+        val a = r.getOrElse { overlayOff(); state = State.IDLE; status.text = it.message ?: t("Didn't work", "No funcionó"); return }
         conversation = a.conversation
         val p = a.ptt
         fun field(k: String) = if (p == null || p.isNull(k)) "" else p.optString(k) // JSON null reads as "null" otherwise
         val lang = field("lang").takeIf { it == "es" || it == "en" } ?: if (es) "es" else "en"
         when {
-            a.noSpeech || field("greeting").isNotEmpty() -> greet(field("greeting").ifEmpty { "greet_luna" }, lang)
-            field("refused") == "learning" -> { status.text = t("Luna is learning", "Luna está aprendiendo"); finish(3000) }
+            a.noSpeech || field("greeting").isNotEmpty() -> overlayOff().also { greet(field("greeting").ifEmpty { "greet_luna" }, lang) }
+            field("refused") == "learning" -> { overlayOff(); status.text = t("Luna is learning", "Luna está aprendiendo"); finish(3000) }
             field("plays_on") == "self" && a.url != null -> {
                 // the answer plays here, through Joint Remote in the background (its overlay shows "answering" if the reaction is on)
                 val ok = Ptt.jr(act, "audio_url", null, Bundle().apply { putString("url", a.url); putString("kind", "answer"); putString("origin", act.packageName)
                     // the public address needs Cloudflare Access's headers (Joint Remote 0.55 uses them for this request only)
                     Hub.cfAccess(a.url).takeIf { it.isNotEmpty() }?.let { h -> putBundle("headers", Bundle().apply { h.forEach { (k, v) -> putString(k, v) } }) }
                 })
-                if (ok?.getBoolean("ok") != true) { state = State.DONE; status.text = t("Joint Remote couldn't play the answer", "Joint Remote no pudo reproducir la respuesta"); return }
+                if (ok?.getBoolean("ok") != true) { overlayOff(); state = State.DONE; status.text = t("Joint Remote couldn't play the answer", "Joint Remote no pudo reproducir la respuesta"); return }
                 if (ok.getBoolean("reaction", reaction)) Ptt.jr(act, "reaction", "answering")
                 finish()
             }
-            else -> finish() // played elsewhere («Responde por»), or nothing to say
+            else -> { overlayOff(); finish() } // played elsewhere («Responde por»), or nothing to say
         }
     }
 
