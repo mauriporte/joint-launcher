@@ -361,6 +361,13 @@ class TabletSettings(private val a: MainActivity) {
             else { p.edit().putString("ha_token", t).apply(); token.setText(""); HaWidget.refresh(a); ActionsWidget.refresh(a); HeraldWidget.refresh(a, force = true); a.toast("Token saved"); draw() }
         })
 
+        // Luna push-to-talk (the «PTT con Luna» widget's panel)
+        heading("Luna push-to-talk")
+        fun flip(key: String, default: Boolean) { p.edit().putBoolean(key, !p.getBoolean(key, default)).apply(); draw() }
+        line("Button colour", if (p.getBoolean(PttPanel.ACCENT_KEY, false)) "The A.R.T. accent" else "Orange") { flip(PttPanel.ACCENT_KEY, false) }
+        line("Slide sideways to cancel", if (p.getBoolean(PttPanel.SLIDE_KEY, true)) "On" else "Off") { flip(PttPanel.SLIDE_KEY, true) }
+        line("After «¿Cómo te ayudo?»", if (p.getBoolean(PttPanel.LISTEN_KEY, true)) "Listen straight away" else "Wait for a tap") { flip(PttPanel.LISTEN_KEY, true) }
+
         // this device's Cloudflare Access service token: sent only to the home domain's public addresses (Hub.cfAccess)
         heading("Cloudflare token")
         list.addView(a.text(14f, TEXT_MUTED).apply { text = "This phone's service token from Cloudflare Zero Trust (Access → Service credentials), for the home " +
