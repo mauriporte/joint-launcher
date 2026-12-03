@@ -121,20 +121,61 @@ class JarvisPttWidget : AppWidgetProvider() {
 }
 
 /**
- * The push-to-talk panel over Home: a round button with HA's robot. A quick tap starts and another tap sends; holding
- * (over 0.3 s) records until you let go; sliding sideways while recording cancels (Settings). A buzz on start and send,
- * a 30 s countdown (HA cuts a question there). It stays open until HA answers, as Android only lends the microphone to
- * a screen on show.
+ * The push-to-talk panel over Home (the widget's tap on other launchers): [PttPad] in a card. It stays open until HA
+ * answers, as Android only lends the microphone to a screen on show.
  */
 class PttPanel : Activity() {
+    private lateinit var pad: PttPad
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        pad = PttPad(this) { finish() }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(20), dp(24), dp(20))
+            background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(0xF0141418.toInt()) }
+            isClickable = true // taps on the card don't close it
+            addView(text(20f, Color.WHITE).apply { text = "Luna" })
+            addView(pad.video, LinearLayout.LayoutParams(dp(256), dp(144)).apply { topMargin = dp(12) })
+            addView(FrameLayout(this@PttPanel).apply {
+                addView(pad.ring, FrameLayout.LayoutParams(dp(150), dp(150), Gravity.CENTER))
+                addView(pad.button, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(dp(170), dp(170)).apply { topMargin = dp(8) })
+            addView(pad.count, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+            addView(pad.status, LinearLayout.LayoutParams(dp(300), -2).apply { topMargin = dp(8) })
+        }
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(0x99000000.toInt())
+            setOnClickListener { if (pad.idle) finish() } // outside the card
+            addView(card, if (BuildConfig.FLAVOR == "phone") // phone: low on the left, where the left thumb reaches
+                FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, dp(12), dp(96)) }
+                else FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        })
+        pad.askMic()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        if (results.firstOrNull() != PackageManager.PERMISSION_GRANTED) { toast(pad.t("Luna needs the microphone", "Luna necesita el micrófono")); finish() }
+    }
+
+    override fun onDestroy() { pad.destroy(); super.onDestroy() }
+
+    companion object {
+        const val ACCENT_KEY = "ptt_accent"; const val SLIDE_KEY = "ptt_slide"; const val LISTEN_KEY = "ptt_listen"
+    }
+}
+
+/**
+ * The push-to-talk button and its state, wherever it's drawn: [PttPanel]'s card, or Joint Launcher's own widget page,
+ * where the «PTT con Luna» widget is this button itself (press it and talk, no panel first). A round button with HA's
+ * robot: a quick tap starts and another tap sends; holding (over 0.3 s) records until you let go; sliding sideways while
+ * recording cancels (Settings). A buzz on start and send, a 30 s countdown (HA cuts a question there). [done] runs when
+ * the answer is handed off (the panel closes; on the widget page the button goes back to idle).
+ */
+@android.annotation.SuppressLint("ClickableViewAccessibility") // a press-and-hold button; talkback users get tap mode
+class PttPad(private val act: Activity, private val done: () -> Unit) {
     private enum class State { IDLE, ARMED, TAP, SENDING, GREETING, DONE }
     private var state = State.IDLE
-    private lateinit var button: ImageView
-    private lateinit var ring: View
-    private lateinit var status: TextView
-    private lateinit var count: TextView
-    private lateinit var video: VideoView
-    private var pulse: ValueAnimator? = null
+    val idle get() = state == State.IDLE || state == State.DONE
     @Volatile private var recording = false
     @Volatile private var take = 0 // a cancelled question's late answer is ignored
     @Volatile private var socket: MiniSocket? = null
@@ -145,10 +186,19 @@ class PttPanel : Activity() {
     private var conversation: String? = null
     private var reaction = true // Joint Remote's per-device setting (default on)
     private var thinking: Uri? = null
-    private var es = false
-    private fun t(en: String, sp: String) = if (es) sp else en
-    private val prefs get() = getSharedPreferences("hub", MODE_PRIVATE)
-    private val colour get() = if (prefs.getBoolean(ACCENT_KEY, false)) ACCENT else ORANGE
+    private var pulse: ValueAnimator? = null
+    private val es = ActionsWidget.es(act)
+    fun t(en: String, sp: String) = if (es) sp else en
+    private val prefs get() = act.getSharedPreferences("hub", Context.MODE_PRIVATE)
+    private val colour get() = if (prefs.getBoolean(PttPanel.ACCENT_KEY, false)) ACCENT else ORANGE
+    private val ear: (Boolean, String?) -> Unit = { on, kind -> act.runOnUiThread { heardJr(on, kind) } }
+    private val hint get() = t("Tap or hold to talk to Luna", "Toca o mantén para hablar con Luna")
+
+    val status: TextView
+    val count: TextView
+    val video: VideoView
+    val ring: View
+    val button: ImageView
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -159,74 +209,82 @@ class PttPanel : Activity() {
         }
     }
 
-    @android.annotation.SuppressLint("ClickableViewAccessibility") // a press-and-hold button; talkback users get tap mode
-    override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
-        es = ActionsWidget.es(this)
-        Accent.load(this)
-        status = text(17f, Color.WHITE).apply { gravity = Gravity.CENTER; text = t("Tap or hold to talk to Luna", "Toca o mantén para hablar con Luna") }
-        count = text(14f, TEXT_MUTED).apply { gravity = Gravity.CENTER }
-        video = VideoView(this).apply { visibility = View.GONE; setOnPreparedListener { it.isLooping = true; it.setVolume(0f, 0f) } }
-        ring = View(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(4), colour) }
+    init {
+        Accent.load(act)
+        status = act.text(17f, Color.WHITE).apply { gravity = Gravity.CENTER; text = hint }
+        count = act.text(14f, TEXT_MUTED).apply { gravity = Gravity.CENTER }
+        video = VideoView(act).apply { visibility = View.GONE; setOnPreparedListener { it.isLooping = true; it.setVolume(0f, 0f) } }
+        ring = View(act).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(act.dp(4), colour) }
             alpha = 0f
         }
-        button = ImageView(this).apply {
-            setImageResource(R.drawable.ic_robot); setColorFilter(Color.WHITE); setPadding(dp(34), dp(34), dp(34), dp(34))
+        button = ImageView(act).apply {
+            setImageResource(R.drawable.ic_robot); setColorFilter(Color.WHITE); setPadding(act.dp(34), act.dp(34), act.dp(34), act.dp(34))
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour) }
             contentDescription = t("Talk to Luna", "Hablar con Luna")
             setOnTouchListener { v, e -> touch(v, e); true }
         }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(20), dp(24), dp(20))
-            background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(0xF0141418.toInt()) }
-            isClickable = true // taps on the card don't close it
-            addView(text(20f, Color.WHITE).apply { text = "Luna" })
-            addView(video, LinearLayout.LayoutParams(dp(256), dp(144)).apply { topMargin = dp(12) })
-            addView(FrameLayout(this@PttPanel).apply {
-                addView(ring, FrameLayout.LayoutParams(dp(150), dp(150), Gravity.CENTER))
-                addView(button, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
-            }, LinearLayout.LayoutParams(dp(170), dp(170)).apply { topMargin = dp(8) })
-            addView(count, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
-            addView(status, LinearLayout.LayoutParams(dp(300), -2).apply { topMargin = dp(8) })
-        }
-        setContentView(FrameLayout(this).apply {
-            setBackgroundColor(0x99000000.toInt())
-            setOnClickListener { if (state == State.IDLE || state == State.DONE) finish() } // outside the card
-            addView(card, if (BuildConfig.FLAVOR == "phone") // phone: low on the left, where Mau's left thumb reaches
-                FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(12), 0, dp(12), dp(96)) }
-                else FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        })
-        Ptt.speaking = { on, kind -> runOnUiThread { heardJr(on, kind) } }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         Thread { // Joint Remote's reaction setting, and the «pensando» video from the clip manifest
-            reaction = Ptt.jr(this, "is_speaking")?.getBoolean("reaction", true) ?: true
+            reaction = Ptt.jr(act, "is_speaking")?.getBoolean("reaction", true) ?: true
             thinking = runCatching {
-                val base = HaWidget.base(this)
-                val m = JSONObject(Sources.get("$base/local/jarvis/clips/manifest.json", HaWidget.auth(this)))
+                val base = HaWidget.base(act)
+                val m = JSONObject(Sources.get("$base/local/jarvis/clips/manifest.json", HaWidget.auth(act)))
                 m.getJSONObject("reactions").getJSONObject("luna").getString("pensando").let { Uri.parse(if (it.startsWith("http")) it else "$base/" + it.trimStart('/')) }
             }.getOrNull()
         }.start()
     }
 
-    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
-        if (results.firstOrNull() != PackageManager.PERMISSION_GRANTED) { toast(t("Luna needs the microphone", "Luna necesita el micrófono")); finish() }
+    /**
+     * The button as Joint Launcher's own widget: robot button and pulsing ring sized to the cell, the countdown and what's
+     * happening underneath. Recording stops if Home is left (Android takes the microphone back) and when it's removed.
+     */
+    fun inline(): View = object : FrameLayout(act) {
+        init {
+            addView(ring); addView(button)
+            addView(LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                status.textSize = 12f; status.maxLines = 2; status.setShadowLayer(4f, 0f, 1f, 0xCC000000.toInt())
+                count.textSize = 11f
+                addView(count); addView(status)
+            }, LayoutParams(-1, -2, Gravity.BOTTOM))
+        }
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+            super.onSizeChanged(w, h, ow, oh)
+            val room = minOf(w, h - act.dp(40)).coerceAtLeast(act.dp(48))
+            val b = (room * 0.8f).toInt(); val r = room
+            button.setPadding(b / 4, b / 4, b / 4, b / 4)
+            post {
+                button.layoutParams = LayoutParams(b, b, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = (r - b) / 2 }
+                ring.layoutParams = LayoutParams(r, r, Gravity.CENTER_HORIZONTAL or Gravity.TOP)
+            }
+        }
+        override fun onWindowVisibilityChanged(v: Int) {
+            super.onWindowVisibilityChanged(v)
+            if (v != View.VISIBLE && (state == State.ARMED || state == State.TAP)) cancel(hint)
+        }
+        override fun onDetachedFromWindow() { destroy(); super.onDetachedFromWindow() }
+    }
+
+    /** Asks for the microphone up front (the panel does this as it opens). */
+    fun askMic() {
+        if (act.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            act.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
     }
 
     private fun touch(v: View, e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                v.parent?.requestDisallowInterceptTouchEvent(true) // the widget page mustn't scroll away mid-question
                 downAt = SystemClock.uptimeMillis(); downX = e.rawX; sendOnUp = false
                 when (state) {
                     State.IDLE, State.DONE -> if (start()) state = State.ARMED
                     State.TAP -> sendOnUp = true
-                    State.GREETING -> { Ptt.jr(this, "stop"); if (start()) state = State.ARMED } // skip the rest of the greeting
+                    State.GREETING -> { Ptt.jr(act, "stop"); if (start()) state = State.ARMED } // skip the rest of the greeting
                     else -> {}
                 }
             }
-            MotionEvent.ACTION_MOVE -> if ((state == State.ARMED || state == State.TAP) && prefs.getBoolean(SLIDE_KEY, true) &&
-                Math.abs(e.rawX - downX) > dp(120)) cancel(t("Cancelled", "Cancelado"))
+            MotionEvent.ACTION_MOVE -> if ((state == State.ARMED || state == State.TAP) && prefs.getBoolean(PttPanel.SLIDE_KEY, true) &&
+                Math.abs(e.rawX - downX) > act.dp(120)) cancel(t("Cancelled", "Cancelado"))
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> when {
                 state == State.ARMED && SystemClock.uptimeMillis() - downAt > 300 -> send() // held: letting go sends
                 state == State.ARMED -> { state = State.TAP; status.text = t("Listening… tap to send", "Escuchando… toca para enviar") }
@@ -239,8 +297,8 @@ class PttPanel : Activity() {
     @Suppress("MissingPermission") // checked here
     private fun start(): Boolean {
         if (Ptt.learning()) { status.text = t("Luna is learning", "Luna está aprendiendo"); return false }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1); return false
+        if (act.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            act.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1); return false
         }
         val rate = 16000; val chunk = rate * 2 / 20 // 50 ms of 16-bit mono
         val rec = runCatching {
@@ -253,6 +311,7 @@ class PttPanel : Activity() {
             ?: run { status.text = t("Couldn't start the microphone", "No se pudo abrir el micrófono"); return false }
         rec.startRecording()
         val mine = ++take
+        Ptt.speaking = ear // this button is the one asking now
         recording = true; started = SystemClock.uptimeMillis()
         button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         status.text = t("Listening…", "Escuchando…")
@@ -260,14 +319,14 @@ class PttPanel : Activity() {
         listening(true); ticker.run()
         Thread {
             val r = runCatching {
-                Ptt.ask(this, es, conversation, opened = { socket = it }, audio = {
+                Ptt.ask(act, es, conversation, opened = { socket = it }, audio = {
                     if (recording && SystemClock.uptimeMillis() - started < 30_000) ByteArray(chunk).let { b -> b.copyOf(maxOf(0, rec.read(b, 0, chunk))) }
-                    else { if (recording) runOnUiThread { if (take == mine) send() }; null } // 30 s: sent as it is
-                }, heard = { said -> runOnUiThread { if (take == mine) status.text = "“$said”" } })
+                    else { if (recording) act.runOnUiThread { if (take == mine) send() }; null } // 30 s: sent as it is
+                }, heard = { said -> act.runOnUiThread { if (take == mine) status.text = "“$said”" } })
             }
             recording = false
             runCatching { rec.stop() }; rec.release(); socket = null
-            runOnUiThread { if (take == mine) answered(r) }
+            act.runOnUiThread { if (take == mine) answered(r) }
         }.start()
         return true
     }
@@ -287,7 +346,7 @@ class PttPanel : Activity() {
         button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         listening(false); count.text = ""
         status.text = t("Luna is thinking…", "Luna está pensando…")
-        if (reaction) thinking?.let { video.setVideoURI(it, Hub.cfAccess(it.toString())); video.visibility = View.VISIBLE; video.start() }
+        if (reaction && video.parent != null) thinking?.let { video.setVideoURI(it, Hub.cfAccess(it.toString())); video.visibility = View.VISIBLE; video.start() }
     }
 
     private fun cancel(why: String) {
@@ -303,6 +362,12 @@ class PttPanel : Activity() {
         if (!on && state == State.GREETING && kind != "answer") afterGreeting()
     }
 
+    /** Back to waiting (the widget page's button), after a short look at what happened. */
+    private fun finish(after: Long = 0) {
+        state = State.DONE
+        status.postDelayed({ if (state == State.DONE) { status.text = hint; done() } }, after)
+    }
+
     private fun answered(r: Result<Ptt.Answer>) {
         video.stopPlayback(); video.visibility = View.GONE
         listening(false); count.text = ""
@@ -313,15 +378,15 @@ class PttPanel : Activity() {
         val lang = field("lang").takeIf { it == "es" || it == "en" } ?: if (es) "es" else "en"
         when {
             a.noSpeech || field("greeting").isNotEmpty() -> greet(field("greeting").ifEmpty { "greet_luna" }, lang)
-            field("refused") == "learning" -> { state = State.DONE; status.text = t("Luna is learning", "Luna está aprendiendo"); status.postDelayed({ finish() }, 3000) }
+            field("refused") == "learning" -> { status.text = t("Luna is learning", "Luna está aprendiendo"); finish(3000) }
             field("plays_on") == "self" && a.url != null -> {
                 // the answer plays here, through Joint Remote in the background (its overlay shows "answering" if the reaction is on)
-                val ok = Ptt.jr(this, "audio_url", null, Bundle().apply { putString("url", a.url); putString("kind", "answer"); putString("origin", packageName)
+                val ok = Ptt.jr(act, "audio_url", null, Bundle().apply { putString("url", a.url); putString("kind", "answer"); putString("origin", act.packageName)
                     // the public address needs Cloudflare Access's headers (Joint Remote 0.55 uses them for this request only)
                     Hub.cfAccess(a.url).takeIf { it.isNotEmpty() }?.let { h -> putBundle("headers", Bundle().apply { h.forEach { (k, v) -> putString(k, v) } }) }
                 })
                 if (ok?.getBoolean("ok") != true) { state = State.DONE; status.text = t("Joint Remote couldn't play the answer", "Joint Remote no pudo reproducir la respuesta"); return }
-                if (ok.getBoolean("reaction", reaction)) Ptt.jr(this, "reaction", "answering")
+                if (ok.getBoolean("reaction", reaction)) Ptt.jr(act, "reaction", "answering")
                 finish()
             }
             else -> finish() // played elsewhere («Responde por»), or nothing to say
@@ -332,7 +397,7 @@ class PttPanel : Activity() {
     private fun greet(clip: String, lang: String) {
         state = State.GREETING
         status.text = if (lang == "es") "¿Cómo te ayudo?" else "How can I help?"
-        val ok = Ptt.jr(this, "audio_clip", null, Bundle().apply { putString("id", clip); putString("lang", lang); putString("origin", packageName) })
+        val ok = Ptt.jr(act, "audio_clip", null, Bundle().apply { putString("id", clip); putString("lang", lang); putString("origin", act.packageName) })
         if (ok?.getBoolean("ok") != true) afterGreeting()
         else status.postDelayed({ if (state == State.GREETING) afterGreeting() }, 8000) // in case SPEAKING never says it ended
     }
@@ -340,17 +405,12 @@ class PttPanel : Activity() {
     private fun afterGreeting() {
         if (state != State.GREETING) return
         state = State.IDLE
-        if (prefs.getBoolean(LISTEN_KEY, true) && start()) { state = State.TAP; status.text = t("Listening… tap to send", "Escuchando… toca para enviar") }
-        else status.text = t("Tap or hold to talk to Luna", "Toca o mantén para hablar con Luna")
+        if (prefs.getBoolean(PttPanel.LISTEN_KEY, true) && start()) { state = State.TAP; status.text = t("Listening… tap to send", "Escuchando… toca para enviar") }
+        else status.text = hint
     }
 
-    override fun onDestroy() {
+    fun destroy() {
         take++; recording = false; runCatching { socket?.close() }; pulse?.cancel()
-        if (Ptt.speaking != null) Ptt.speaking = null
-        super.onDestroy()
-    }
-
-    companion object {
-        const val ACCENT_KEY = "ptt_accent"; const val SLIDE_KEY = "ptt_slide"; const val LISTEN_KEY = "ptt_listen"
+        if (Ptt.speaking === ear) Ptt.speaking = null
     }
 }

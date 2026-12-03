@@ -301,9 +301,10 @@ class Widgets(private val a: MainActivity) {
     /** One widget on the grid; while editing it moves by dragging it and resizes by its corner, snapping to cells. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun tile(id: Int, info: AppWidgetProviderInfo, grid: Grid, spot: Spot): View {
-        val view = host.createView(a, id, info)
         val cell = cellPx(gridWidth())
-        tellSize(view, spot.cw * cell, spot.ch * cell)
+        // «PTT con Luna» is Joint Launcher's own button here, not the widget's picture: press it and talk straight away
+        val view: View = if (info.provider.packageName == a.packageName && info.provider.className == JarvisPttWidget::class.java.name) PttPad(a) {}.inline()
+            else host.createView(a, id, info).also { tellSize(it, spot.cw * cell, spot.ch * cell) }
         return FrameLayout(a).apply {
             setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(4))
             addView(view, FrameLayout.LayoutParams(-1, -1))
@@ -348,7 +349,7 @@ class Widgets(private val a: MainActivity) {
                 if (done) {
                     // growing over another widget isn't allowed: back to the size it had
                     if (others(grid, box).any { o -> overlaps(spot.c, spot.r, w, h, o) }) { spot.cw = w0; spot.ch = h0; box.layoutParams = spot }
-                    a.hub.prefs.edit().putString("wspan_$id", "${spot.cw},${spot.ch}").apply(); tellSize(view, spot.cw * grid.cell, spot.ch * grid.cell)
+                    a.hub.prefs.edit().putString("wspan_$id", "${spot.cw},${spot.ch}").apply(); (view as? android.appwidget.AppWidgetHostView)?.let { tellSize(it, spot.cw * grid.cell, spot.ch * grid.cell) }
                 }
             }, FrameLayout.LayoutParams(a.dp(44), a.dp(44), Gravity.BOTTOM or Gravity.END))
         }
