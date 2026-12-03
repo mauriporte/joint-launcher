@@ -51,16 +51,29 @@ object Jarvis {
     /** Redraws every placed assistant widget: Android keeps a placed widget's old look across app updates (Luna's kept "Jarvis"). */
     fun refreshWidgets(c: Context) {
         val m = AppWidgetManager.getInstance(c)
-        listOf(JarvisChatWidget(), JarvisVoiceWidget(), JarvisAgentChatWidget(), JarvisAgentVoiceWidget(), GlobalPlayerWidget()).forEach {
+        listOf(JarvisChatWidget(), JarvisVoiceWidget(), JarvisPttWidget(), JarvisAgentChatWidget(), JarvisAgentVoiceWidget(), GlobalPlayerWidget()).forEach {
             it.onUpdate(c, m, m.getAppWidgetIds(android.content.ComponentName(c, it.javaClass)))
         }
     }
 
-    /** Luna answers the first pair of widgets (they were "Jarvis" until 29/11; same agent, same kept chat). */
-    val LUNA = Assistant("Luna", "conversation.jarvis_router", "01m5021wbw8h0c3fx1tb120d2m", "jarvis",
-        "es_AR-daniela-high", "en_US-amy-medium", "input_select.jarvis_responde_por", "select.jarvis_idioma")
-    val JARVIS = Assistant("Jarvis", "conversation.jarvis", "01m8jc1c7j6cshxtps0rek4xw1", "jarvis2",
-        "es_ES-davefx-medium", "en_GB-alan-medium", "input_select.jarvis_responde_por_2", null)
+    /**
+     * This build's assistants and push-to-talk settings: assets/assistants.json (git-ignored, so no ids reach the public
+     * repo; format in app/assistants.example.json). Without it, stand-ins on HA's default agent and preferred pipeline.
+     */
+    @Volatile private var loaded: JSONObject? = null
+    internal fun config(c: Context): JSONObject = loaded ?: runCatching {
+        JSONObject(c.applicationContext.assets.open("assistants.json").bufferedReader().use { it.readText() })
+    }.getOrDefault(JSONObject()).also { loaded = it }
+
+    private fun assistant(c: Context, id: String, name: String, key: String): Assistant {
+        val o = config(c).optJSONObject(id) ?: JSONObject()
+        return Assistant(o.optString("name", name), o.optString("agent", "conversation.home_assistant"), o.optString("pipeline"), key,
+            o.optString("voice_es", "es_ES-davefx-medium"), o.optString("voice_en", "en_US-amy-medium"), o.optString("reply_by"),
+            o.optString("language").ifEmpty { null })
+    }
+    /** Luna answers the first pair of widgets (they were "Jarvis" until 29/11; same agent, same kept chat, prefix "jarvis"). */
+    fun luna(c: Context) = assistant(c, "luna", "Luna", "jarvis")
+    fun jarvis(c: Context) = assistant(c, "jarvis", "Jarvis", "jarvis2")
 
     /** The answer and, for the voice, what Whisper heard and the reply's audio (null when the Google Mini speaks it). */
     class Reply(val text: String, val heard: String? = null, val audio: String? = null)
@@ -120,7 +133,7 @@ object Jarvis {
      * on Google Mini). Piper, the assistant's own voice, in the answer's language (what the HA router does too).
      */
     private fun speech(c: Context, a: Assistant, answer: String): String? {
-        if (answer.isBlank() || http(c, "/api/states/${a.replyBy}").optString("state") == "Google Mini") return null
+        if (answer.isBlank() || (a.replyBy.isNotEmpty() && http(c, "/api/states/${a.replyBy}").optString("state") == "Google Mini")) return null
         val voice = if (spanish(answer)) a.voiceEs else a.voiceEn
         val req = JSONObject().put("engine_id", "tts.piper").put("message", answer).put("language", voice.substringBefore('-'))
             .put("options", JSONObject().put("voice", voice))
@@ -151,7 +164,8 @@ object Jarvis {
             ws.sendText(JSONObject().put("type", "auth").put("access_token", token).toString())
             require(JSONObject(ws.readText()).optString("type") == "auth_ok") { "Home Assistant refused the token" }
             val run = JSONObject().put("id", 1).put("type", "assist_pipeline/run").put("start_stage", "stt").put("end_stage", "intent") // never "tts": with the Google Mini on, the pipeline has none and fails
-                .put("pipeline", a.pipeline).put("input", JSONObject().put("sample_rate", 16000))
+                .put("input", JSONObject().put("sample_rate", 16000))
+            if (a.pipeline.isNotEmpty()) run.put("pipeline", a.pipeline) // none: HA's preferred pipeline
             conversation(c, a)?.let { run.put("conversation_id", it) }
             ws.sendText(run.toString())
             var handler = -1
@@ -301,12 +315,12 @@ class JarvisAgentVoiceWidget : AppWidgetProvider() {
 }
 
 /** Jarvis's own screens: Luna's, in their own task (manifest) so the two chats never swap. */
-class JarvisAgentChat : JarvisChat() { override val who = Jarvis.JARVIS }
-class JarvisAgentVoice : JarvisVoice() { override val who = Jarvis.JARVIS }
+class JarvisAgentChat : JarvisChat() { override val who get() = Jarvis.jarvis(this) }
+class JarvisAgentVoice : JarvisVoice() { override val who get() = Jarvis.jarvis(this) }
 
 /** A small chat with an assistant (Luna here): your messages on the right, its answers on the left; "New chat" starts over. */
 open class JarvisChat : JarvisScreen() {
-    protected open val who = Jarvis.LUNA
+    protected open val who: Assistant get() = Jarvis.luna(this)
     private lateinit var log: LinearLayout
     private lateinit var scroll: ScrollView
     @Volatile private var busy = false // one question at a time
@@ -368,7 +382,7 @@ open class JarvisChat : JarvisScreen() {
  * the Google Mini is speaking it.
  */
 open class JarvisVoice : JarvisScreen() {
-    protected open val who = Jarvis.LUNA
+    protected open val who: Assistant get() = Jarvis.luna(this)
     private lateinit var status: TextView
     private lateinit var said: TextView
     private lateinit var answer: TextView

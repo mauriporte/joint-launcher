@@ -168,6 +168,14 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/jarvis_voice_info" />
         </receiver>
+        <!-- Luna push-to-talk (Mau, 03/12): the widget opens the panel; Joint Remote's SPEAKING stops a recording while it talks -->
+        <receiver android:name=".JarvisPttWidget" android:label="PTT con Luna" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/jarvis_voice_info" />
+        </receiver>
+        <receiver android:name=".Ptt$Speaking" android:exported="true" android:permission="com.mau.remote.permission.PLAYER">
+            <intent-filter><action android:name="com.mau.remote.SPEAKING" /></intent-filter>
+        </receiver>
         <receiver android:name=".JarvisAgentChatWidget" android:label="Chat with Jarvis" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/jarvis_chat_info" />
@@ -191,6 +199,8 @@
             android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".JarvisVoice" android:exported="false" android:label="Voice to Luna" android:taskAffinity=".jarvis"
             android:excludeFromRecents="true" android:noHistory="true" />
+        <activity android:name=".PttPanel" android:exported="false" android:label="PTT con Luna" android:taskAffinity=".ptt"
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Jarvis's screens in their own task: tapping one assistant's widget never brings back the other's chat -->
         <activity android:name=".JarvisAgentChat" android:exported="false" android:label="Jarvis" android:taskAffinity=".jarvis2"
             android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" />
