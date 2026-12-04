@@ -134,8 +134,9 @@ class PttPanel : Activity() {
             isClickable = true // taps on the card don't close it
             addView(text(20f, Color.WHITE).apply { text = "Luna" })
             addView(FrameLayout(this@PttPanel).apply {
-                addView(pad.ring, FrameLayout.LayoutParams(dp(150), dp(150), Gravity.CENTER))
+                addView(pad.ring, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
                 addView(pad.button, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
+                addView(pad.spinner, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
             }, LinearLayout.LayoutParams(dp(170), dp(170)).apply { topMargin = dp(8) })
             addView(pad.count, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
             addView(pad.status, LinearLayout.LayoutParams(dp(300), -2).apply { topMargin = dp(8) })
@@ -194,6 +195,7 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
     val status: TextView
     val count: TextView
     val ring: View
+    val spinner: android.widget.ProgressBar
     val button: ImageView
 
     private val ticker = object : Runnable {
@@ -209,12 +211,17 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
         Accent.load(act)
         status = act.text(17f, Color.WHITE).apply { gravity = Gravity.CENTER; text = hint }
         count = act.text(14f, TEXT_MUTED).apply { gravity = Gravity.CENTER }
+        // the SW3 watch's look (the owner liked it best): a soft glow of the button's colour breathes behind it while
+        // listening, the watch's robot (white) on the button, and a spinner in its place while Luna thinks
         ring = View(act).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(act.dp(4), colour) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor((colour and 0x00FFFFFF) or 0x4D000000) }
             alpha = 0f
         }
+        spinner = android.widget.ProgressBar(act).apply {
+            isIndeterminate = true; indeterminateTintList = android.content.res.ColorStateList.valueOf(colour); visibility = View.GONE
+        }
         button = ImageView(act).apply {
-            setImageResource(R.drawable.ic_robot); setColorFilter(Color.WHITE); setPadding(act.dp(34), act.dp(34), act.dp(34), act.dp(34))
+            setImageResource(R.drawable.ic_smart_toy); setColorFilter(Color.WHITE); setPadding(act.dp(28), act.dp(28), act.dp(28), act.dp(28))
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour) }
             contentDescription = t("Talk to Luna", "Hablar con Luna")
             setOnTouchListener { v, e -> touch(v, e); true }
@@ -263,7 +270,7 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
     fun inline(): View = object : FrameLayout(act) {
         init {
             onPage = true; status.text = ""; page = this
-            addView(ring); addView(button)
+            addView(ring); addView(button); addView(spinner)
             addView(LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                 status.textSize = 12f; status.maxLines = 2; status.setShadowLayer(4f, 0f, 1f, 0xCC000000.toInt())
@@ -274,11 +281,10 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             super.onSizeChanged(w, h, ow, oh)
             val room = minOf(w, h) // the status line sits over the button's lower edge: one cell holds it all
-            val b = (room * 0.8f).toInt(); val r = room
-            button.setPadding(b / 4, b / 4, b / 4, b / 4)
+            val b = (room * 0.72f).toInt(); val top = (room - b) / 2 // room for the glow to breathe to 1.25x
+            val pad = (b * 0.235f).toInt(); button.setPadding(pad, pad, pad, pad) // the robot about half the button, as on the watch
             post {
-                button.layoutParams = LayoutParams(b, b, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = (r - b) / 2 }
-                ring.layoutParams = LayoutParams(r, r, Gravity.CENTER_HORIZONTAL or Gravity.TOP)
+                listOf(ring, button, spinner).forEach { it.layoutParams = LayoutParams(b, b, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = top } }
             }
         }
         override fun onWindowVisibilityChanged(v: Int) {
@@ -354,11 +360,11 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
     }
 
     private fun listening(on: Boolean) {
-        pulse?.cancel(); pulse = null; ring.alpha = 0f
-        if (on) pulse = ObjectAnimator.ofPropertyValuesHolder(ring, PropertyValuesHolder.ofFloat(View.SCALE_X, 0.85f, 1.15f),
-            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.85f, 1.15f), PropertyValuesHolder.ofFloat(View.ALPHA, 0.9f, 0f)).apply {
-            duration = 900; repeatCount = ValueAnimator.INFINITE; start()
-        }
+        pulse?.cancel(); pulse = null; ring.alpha = 0f; ring.scaleX = 1f; ring.scaleY = 1f
+        if (on) { ring.alpha = 1f; pulse = ObjectAnimator.ofPropertyValuesHolder(ring, PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.25f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.25f)).apply {
+            duration = 700; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
+        } }
     }
 
     /** The question is complete: stop recording, show «pensando» until HA answers. */
@@ -368,15 +374,19 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
         button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         listening(false); count.text = ""
         status.text = t("Luna is thinking…", "Luna está pensando…")
+        thinkingSpinner(true)
         if (reaction) Ptt.jr(act, "reaction", "thinking", beside()) // Joint Remote's overlay, from the video stored on this device
     }
+
+    /** While Luna thinks the button gives way to a spinner of its colour (the watch's look). */
+    private fun thinkingSpinner(on: Boolean) { spinner.visibility = if (on) View.VISIBLE else View.GONE; button.visibility = if (on) View.INVISIBLE else View.VISIBLE }
 
     private fun overlayOff() { if (reaction) Thread { Ptt.jr(act, "reaction", "off") }.start() }
 
     private fun cancel(why: String) {
         overlayOff(); take++; recording = false; runCatching { socket?.close() }
         button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-        listening(false); count.text = ""; state = State.IDLE; status.text = why
+        listening(false); thinkingSpinner(false); count.text = ""; state = State.IDLE; status.text = why
     }
 
     /** Joint Remote started speaking (an answer or a clip, not music): the microphone would hear it, so the take ends. */
@@ -393,7 +403,7 @@ class PttPad(private val act: Activity, private val done: () -> Unit) {
     }
 
     private fun answered(r: Result<Ptt.Answer>) {
-        listening(false); count.text = ""
+        listening(false); thinkingSpinner(false); count.text = ""
         val a = r.getOrElse { overlayOff(); state = State.IDLE; status.text = it.message ?: t("Didn't work", "No funcionó"); return }
         conversation = a.conversation
         val p = a.ptt
