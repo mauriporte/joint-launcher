@@ -168,7 +168,7 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/jarvis_voice_info" />
         </receiver>
-        <!-- Luna push-to-talk (Mau, 03/12): the widget opens the panel; Joint Remote's SPEAKING stops a recording while it talks -->
+        <!-- Luna push-to-talk (the owner, 03/12): the widget opens the panel; Joint Remote's SPEAKING stops a recording while it talks -->
         <receiver android:name=".JarvisPttWidget" android:label="PTT con Luna" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/jarvis_voice_info" />

@@ -30,7 +30,7 @@ import org.json.JSONObject
 import java.util.Calendar
 
 /**
- * Luna push-to-talk (Mau's plan, 03/12: SecondMemory "Luna PTT plan (final)", sections 2–3). The tablet asks through a
+ * Luna push-to-talk (the owner's plan, 03/12, sections 2–3). The tablet asks through a
  * Luna pipeline that speaks (by language, assets/assistants.json "ptt"), carrying this device's HA device_id so the router
  * knows who asked. HA's reply (extra_data.ptt) says what happens: the answer plays here (handed to Joint Remote), plays
  * elsewhere, is a greeting (play the stored clip, listen again), or is refused (the learning window).
