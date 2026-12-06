@@ -733,14 +733,14 @@ object AutoCategory {
     private val SHARED = setOf("com.google", "com.android", "com.microsoft", "com.miui", "com.xiaomi", "com.samsung", "com.mi",
         "com.mau", "me.mauri", "org.lineageos", "com.oneplus", "com.amazon", "app.revanced", "org.microg")
 
-    // Mau's own apps (this launcher's family and the rest of his projects)
+    // the owner's own apps (this launcher's family and the rest of his projects)
     private val OWN = listOf("com.mau.", "me.mauri.", "io.github.mauriporte.")
 
     private fun prefix(pkg: String) = pkg.split('.').take(2).joinToString(".")
 
     /** The category for one uncategorized app; [placed] is every app you already put somewhere, pkg → category. */
     fun guess(pkg: String, label: String, declared: Int, placed: Map<String, String>): String {
-        if (OWN.any { pkg.startsWith(it) }) return "🏠" // Mau's own apps sit with the homelab
+        if (OWN.any { pkg.startsWith(it) }) return "🏠" // the owner's own apps sit with the homelab
         prefix(pkg).takeIf { it !in SHARED && it.contains('.') }?.let { pre ->
             placed.filterKeys { it != pkg && prefix(it) == pre }.values.toSet().singleOrNull()?.let { return it }
         }

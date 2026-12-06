@@ -161,7 +161,7 @@ class ActionsWidget : AppWidgetProvider() {
             setTextViewText(R.id.acc_mode, t(c, "Mode", "Modo") + ":  " + (current ?: "—") + "  ▾")
             setOnClickPendingIntent(R.id.acc_mode, tap(c, 1) { putExtra("mode", true) })
             if (android.os.Build.VERSION.SDK_INT < 31) return@apply
-            // three per row, in the file's order (Mau, 01/12)
+            // three per row, in the file's order (the owner, 01/12)
             setPendingIntentTemplate(R.id.acc_grid, PendingIntent.getActivity(c, 0, Intent(c, ActionsTap::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE))
             val st = states
