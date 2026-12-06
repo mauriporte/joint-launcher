@@ -40,6 +40,7 @@ class MainActivity : Activity() {
 
     var gen = 0 // bumps on reload/search so stale async rows are dropped
     var inSearch = false
+    var focusResult = false // a search just ran: the first result to show takes focus, wherever focus is now (the top bar)
     var searchQuery = "" // search results start with the apps whose names match (a launcher's first job)
     var tab = Tab.HOME
     private var lastContentFocus: View? = null
@@ -279,7 +280,7 @@ class MainActivity : Activity() {
 
     fun loadHome() {
         if (hub.phone) { phoneHome.render(); return }
-        gen++; inSearch = false
+        gen++; inSearch = false; focusResult = false
         rows.clear()
         sidebar.dirty = true // rebuilt when the sidebar is next opened, not at startup
         val f = appFilter
@@ -321,7 +322,7 @@ class MainActivity : Activity() {
     }
 
     fun search(q: String) {
-        gen++; inSearch = true; searchQuery = q
+        gen++; inSearch = true; searchQuery = q; focusResult = true
         rows.clear()
         rows.apps() // matching apps first; the row shows nothing when none match
         sidebar.dirty = true
@@ -446,6 +447,8 @@ class MainActivity : Activity() {
             }
             strip.addView(tile)
         }
+        // search: matching apps come first, so they take focus and the list goes back up to them, even if a row below loaded first
+        if (searching && list.isNotEmpty()) { focusResult = false; strip.post { rows.top() } }
     }
 
     private var draggedMenu: (() -> Unit)? = null

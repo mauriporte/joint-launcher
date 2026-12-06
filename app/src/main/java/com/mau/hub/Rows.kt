@@ -429,7 +429,10 @@ class Rows(private val a: MainActivity) {
                 if (restore != null) h.strip.layoutManager?.onRestoreInstanceState(restore) else h.strip.scrollToPosition(0)
                 if (row.top10) tiles.notifyItemRangeChanged(0, tiles.itemCount) // rank numbers follow position, not the item
                 // first row to appear takes focus; posted, because a request made mid-layout can be dropped
-                if (row.items.isNotEmpty()) h.strip.post { if (a.currentFocus == null && !a.detail.isShown) h.strip.getChildAt(0)?.requestFocus() }
+                // (after a search, even if focus sits on the top bar: the results, not the bar, are what you're after)
+                if (row.items.isNotEmpty()) h.strip.post {
+                    if ((a.currentFocus == null || a.focusResult) && !a.detail.isShown) h.strip.getChildAt(0)?.let { a.focusResult = false; it.requestFocus() }
+                }
             }
         }
 
