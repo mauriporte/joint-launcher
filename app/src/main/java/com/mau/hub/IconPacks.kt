@@ -32,6 +32,7 @@ class IconPacks(private val hub: Hub) {
      * "#RRGGBB" = in that colour (e.g. Lords Mobile's red LineX target in grey).
      */
     private fun override(pkg: String) = hub.prefs.getString("icon_$pkg", null)?.split('|')?.takeIf { it.size in 2..3 }
+    fun hasOverride(pkg: String) = override(pkg) != null
 
     fun setOverride(pkg: String, pack: String?, name: String?, appColour: Boolean = true) = hub.prefs.edit().apply {
         if (pack == null || name == null) remove("icon_$pkg") else putString("icon_$pkg", "$pack|$name" + if (appColour) "|auto" else "")
