@@ -73,8 +73,8 @@ class ActionsWidget : AppWidgetProvider() {
                 ActionTile.Kind.PRESS -> HaWidget.Look(true, VIOLET, when(state) { "unknown", "" -> t(c, "Never pressed", "Sin pulsar"); else -> pressed(state) ?: state })
                 ActionTile.Kind.AUTO -> HaWidget.Look(true, VIOLET, o.optJSONObject("attributes")?.optString("friendly_name").orEmpty()
                     .substringAfter("→", "").trim().ifEmpty { t(c, "Run", "Activar") })
-                // the sensor holds one character per Flux tile: 1 on, 0 off, x unreachable
-                ActionTile.Kind.FLUX -> when (state.getOrNull(t.flux - 1)) {
+                // the sensor holds one character per Flux tile, counted from 0 like the BOX's grid (tile 7 = 8th): 1 on, 0 off, x unreachable
+                ActionTile.Kind.FLUX -> when (state.getOrNull(t.flux)) {
                     '1' -> HaWidget.Look(true, BLUE, t(c, "On", "Encendido"))
                     '0' -> HaWidget.Look(false, GREY, t(c, "Off", "Apagado"))
                     else -> HaWidget.Look(false, GREY, t(c, "Unreachable", "Sin conexión"))
