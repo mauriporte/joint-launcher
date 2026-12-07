@@ -40,6 +40,7 @@ class Apps(private val hub: Hub, private val images: Images) {
                     val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
                     SideApp(pkg, label, filterFor(pkg), pkg) // icon loads in the background (see iconInto)
                 }
+                .plus(if (hub.touch) pinned() else emptyList())
                 .sortedWith(compareBy({ it.filter == null }, { it.label.lowercase() })) // default before any saved/Google TV order
                 .also { cache = System.currentTimeMillis() to it }
         // your own display names (Rename in the hold menu) replace the apps' labels everywhere
@@ -99,6 +100,8 @@ class Apps(private val hub: Hub, private val images: Images) {
 
     /** Opens the app (its TV or phone/tablet version, whichever is installed). */
     fun launch(pkg: String) {
+        if (pkg.startsWith(PINNED)) { shortcut(pkg)?.let { runCatching { launcher().startShortcut(it, null, null) } }
+            ?: hub.ctx.toast("This shortcut is gone"); return }
         val p = hub.pkgFor(pkg) ?: pkg
         val i = (if (hub.touch) null else pm.getLeanbackLaunchIntentForPackage(p)) ?: pm.getLaunchIntentForPackage(p)
         if (i != null) hub.ctx.startActivity(i) else hub.ctx.toast("$pkg is not installed")
@@ -140,6 +143,12 @@ class Apps(private val hub: Hub, private val images: Images) {
         iconCache[pkg]?.let { into.setImageDrawable(it); return }
         into.tag = "icon:$pkg"
         hub.imagePool.execute {
+            if (pkg.startsWith(PINNED)) { // the shortcut's own icon (the site's, for a web app)
+                val d = shortcut(pkg)?.let { runCatching { launcher().getShortcutIconDrawable(it, hub.ctx.resources.displayMetrics.densityDpi) }.getOrNull() }
+                    ?: return@execute
+                hub.main.post { iconCache[pkg] = d; if (into.tag == "icon:$pkg") into.setImageDrawable(d) }
+                return@execute
+            }
             // a pack on: only pack icons (guessing the missing ones); no pack: only the apps' own (and ours for banner-only TV apps)
             val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(hub.pkgFor(pkg) ?: pkg, 0)).toString() }.getOrDefault(pkg)
             val d = if (packs.active() != null) packs.packIcon(pkg, label) ?: runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
@@ -174,7 +183,44 @@ class Apps(private val hub: Hub, private val images: Images) {
         }
     }
 
+    // ---- shortcuts pinned from other apps (a browser's "Add to home screen" / "Install app"; accepted by PinShortcut) ----
+
+    private fun launcher() = hub.ctx.getSystemService(android.content.pm.LauncherApps::class.java)
+
+    /** Pinned shortcuts as apps: key and pkg are "pinned:<package>/<id>", so favourites, hiding, renaming and search just work. */
+    private fun pinned(): List<SideApp> = if (android.os.Build.VERSION.SDK_INT < 26) emptyList() else runCatching {
+        val la = launcher()
+        if (!la.hasShortcutHostPermission()) return emptyList() // only the default Home may read them
+        la.getShortcuts(android.content.pm.LauncherApps.ShortcutQuery().setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED),
+            android.os.Process.myUserHandle()).orEmpty().filter { it.isEnabled }
+            .map { val k = "$PINNED${it.`package`}/${it.id}"; SideApp(k, (it.shortLabel ?: it.longLabel ?: it.id).toString(), null, k) }
+    }.getOrDefault(emptyList())
+
+    private fun shortcut(key: String): android.content.pm.ShortcutInfo? {
+        if (android.os.Build.VERSION.SDK_INT < 26) return null
+        val (pkg, id) = key.removePrefix(PINNED).split('/', limit = 2).takeIf { it.size == 2 } ?: return null
+        return runCatching {
+            launcher().getShortcuts(android.content.pm.LauncherApps.ShortcutQuery().setPackage(pkg).setShortcutIds(listOf(id))
+                .setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED), android.os.Process.myUserHandle())?.firstOrNull()
+        }.getOrNull()
+    }
+
+    /** Hold menu → Remove: unpins it (the app that made it keeps nothing; pin it again from there). */
+    fun unpin(key: String) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return
+        val info = shortcut(key) ?: return
+        val la = launcher()
+        runCatching {
+            val still = la.getShortcuts(android.content.pm.LauncherApps.ShortcutQuery().setPackage(info.`package`)
+                .setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED), android.os.Process.myUserHandle())
+                .orEmpty().map { it.id } - info.id
+            la.pinShortcuts(info.`package`, still, android.os.Process.myUserHandle())
+        }
+        forgetList(); iconCache.remove(key)
+    }
+
     companion object {
+        const val PINNED = "pinned:"
         /** Tablet search: apps whose name contains what was typed, accents and case ignored; names starting with it first. */
         fun matches(apps: List<SideApp>, query: String): List<SideApp> {
             fun plain(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("""\p{M}+"""), "").lowercase()

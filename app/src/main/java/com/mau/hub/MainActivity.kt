@@ -430,13 +430,15 @@ class MainActivity : Activity() {
                                 if (hub.phone) null else (if (appLock.isLocked(pkg)) "Unlock app" else "Lock app") to { appLock.toggle(pkg, app.label) { refreshAll() } },
                                 // back from Settings → Hidden apps
                                 "Hide app" to { apps.setHidden(pkg, true); refreshAll(); toast("${app.label} hidden · Settings → Hidden apps to bring it back") },
+                                // a pinned shortcut (a web app from the browser): just unpin it
+                                if (pkg.startsWith(Apps.PINNED)) "Remove" to { apps.unpin(pkg); refreshAll() }
                                 // Android asks you to confirm; the Apps section updates when you come back
-                                "Uninstall" to { runCatching { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))) }.onFailure { toast("Couldn't uninstall ${app.label}") }; Unit },
+                                else "Uninstall" to { runCatching { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))) }.onFailure { toast("Couldn't uninstall ${app.label}") }; Unit },
                             )
                         } ?: emptyList()) +
                         ("Change icon" to { IconPicker.forApp(this, app) { sidebar.dirty = true; loadHome() } ?: Unit }) +
                         ("Rename" to { apps.rename(this, app) { sidebar.dirty = true; refreshAll() } }) +
-                        ("App info" to { app.pkg?.let { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$it"))) } ?: Unit }),
+                        ("App info" to { app.pkg?.takeUnless { it.startsWith(Apps.PINNED) }?.let { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$it"))) } ?: Unit }),
                 )
             tile = cards.appTile(app, { onTileFocused(it) }, onClick = { app.pkg?.let(actions::launch) }) {
                 // Favorites: hold and drag to put it somewhere else; hold and let go without moving for the menu

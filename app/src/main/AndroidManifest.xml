@@ -209,6 +209,13 @@
         <!-- MauHome's tile editor (the widget's pencil, or Settings) -->
         <activity android:name=".HaTiles" android:exported="false" android:label="MauHome tiles"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <!-- a browser's "Add to home screen" / "Install app" pins its shortcut here (PinShortcut accepts it) -->
+        <activity android:name=".PinShortcut" android:exported="true" android:excludeFromRecents="true" android:noHistory="true"
+            android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+        </activity>
         <activity android:name=".ActionsTap" android:exported="false" android:excludeFromRecents="true"
             android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".HaTap" android:exported="false" android:excludeFromRecents="true"
