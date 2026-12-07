@@ -567,6 +567,8 @@ class AllApps(private val a: MainActivity) {
             "Rename" to { a.apps.rename(a, app) { refresh(); home.render() } },
             "Change icon" to { IconPicker.forApp(a, app) { refresh(); home.render() } ?: Unit },
             "Hide" to { a.apps.setHidden(pkg, true); refresh(); a.toast("${app.label} hidden · Settings → Hidden apps to bring it back") },
+        ) + if (pkg.startsWith(Apps.PINNED)) listOf("Remove" to { a.apps.unpin(pkg); home.setHome(home.home() - pkg); refresh(); home.render() }) // a web app: unpin it
+        else listOf(
             "App info" to { home.appInfo(pkg) },
             "Uninstall" to { runCatching { a.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))) }; Unit },
         ))
