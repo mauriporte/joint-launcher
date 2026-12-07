@@ -143,8 +143,9 @@ class Apps(private val hub: Hub, private val images: Images) {
         iconCache[pkg]?.let { into.setImageDrawable(it); return }
         into.tag = "icon:$pkg"
         hub.imagePool.execute {
-            if (pkg.startsWith(PINNED)) { // the shortcut's own icon (the site's, for a web app)
-                val d = shortcut(pkg)?.let { runCatching { launcher().getShortcutIconDrawable(it, hub.ctx.resources.displayMetrics.densityDpi) }.getOrNull() }
+            if (pkg.startsWith(PINNED)) { // the icon you picked (Change icon), else the shortcut's own (the site's, for a web app)
+                val d = (if (packs.hasOverride(pkg)) packs.packIcon(pkg, "") else null)
+                    ?: shortcut(pkg)?.let { runCatching { launcher().getShortcutIconDrawable(it, hub.ctx.resources.displayMetrics.densityDpi) }.getOrNull() }
                     ?: return@execute
                 hub.main.post { iconCache[pkg] = d; if (into.tag == "icon:$pkg") into.setImageDrawable(d) }
                 return@execute
