@@ -16,9 +16,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
-/** One MauHome button: its name, icon, what it controls and how. entities: one, or a strip's outlets (any on = on). */
-internal data class HaTile(val name: String, val icon: Int, val kind: Kind, val entities: List<String>, val guard: String? = null) {
-    enum class Kind { SWITCH, LIGHT, TEMP, IR, TV, SPEAKER, CAMERA, RUN }
+/**
+ * One MauHome button: its name, icon, what it controls and how. entities: one, or a strip's outlets (any on = on).
+ * PRESS: an input_button; with [open], the tap waits until [done] (a sensor HA updates when the job ends) changes, then
+ * opens that page. FLUX: rest_command.flux_tile for Flux tile [flux] (the BOX's buttons), lit from sensor.flux_tiles.
+ */
+internal data class HaTile(val name: String, val icon: Int, val kind: Kind, val entities: List<String>, val guard: String? = null,
+                           val open: String? = null, val done: String? = null, val flux: Int = -1) {
+    enum class Kind { SWITCH, LIGHT, TEMP, IR, TV, SPEAKER, CAMERA, RUN, PRESS, FLUX }
 }
 
 /**
@@ -84,14 +89,17 @@ class HaWidget : AppWidgetProvider() {
         }
         internal fun toJson(list: List<HaTile>): String = JSONArray(list.map { t ->
             JSONObject().put("name", t.name).put("icon", ICONS.entries.firstOrNull { it.value == t.icon }?.key ?: "plug")
-                .put("kind", t.kind.name).put("entities", JSONArray(t.entities)).apply { t.guard?.let { put("guard", it) } }
+                .put("kind", t.kind.name).put("entities", JSONArray(t.entities)).apply {
+                    t.guard?.let { put("guard", it) }; t.open?.let { put("open", it) }; t.done?.let { put("done", it) }; if (t.flux >= 0) put("flux", t.flux)
+                }
         }).toString()
         internal fun fromJson(s: String): List<HaTile> = JSONArray(s).let { a ->
             (0 until a.length()).map(a::getJSONObject).map { o ->
                 val e = o.optJSONArray("entities") ?: JSONArray()
                 HaTile(o.optString("name"), ICONS[o.optString("icon")] ?: R.drawable.ic_ha_plug,
                     runCatching { HaTile.Kind.valueOf(o.optString("kind")) }.getOrDefault(HaTile.Kind.SWITCH),
-                    (0 until e.length()).map(e::getString), o.optString("guard").ifEmpty { null })
+                    (0 until e.length()).map(e::getString), o.optString("guard").ifEmpty { null },
+                    o.optString("open").ifEmpty { null }, o.optString("done").ifEmpty { null }, o.optInt("flux", -1))
             }
         }
 
@@ -133,6 +141,13 @@ class HaWidget : AppWidgetProvider() {
                 }
                 HaTile.Kind.IR -> Look(true, VIOLET, "Mando IR")
                 HaTile.Kind.RUN -> Look(true, VIOLET, "Activar")
+                HaTile.Kind.PRESS -> Look(true, VIOLET, ActionsWidget.pressed(state.orEmpty()) ?: "Sin pulsar")
+                // one character per Flux tile, numbered from 0 like the BOX's grid: 1 on, 0 ready, x nothing to act on
+                HaTile.Kind.FLUX -> when (state?.getOrNull(t.flux)) {
+                    '1' -> Look(true, BLUE, "Encendido")
+                    '0' -> Look(false, GREY, "Apagado")
+                    else -> Look(false, GREY, "Sin conexión")
+                }
                 HaTile.Kind.TV -> (state !in setOf("off", "standby", "unknown")).let { Look(it, if (it) BLUE else GREY, if (it) "Encendido" else "Apagado") }
                 // when the still was taken; or that HA gave none (camera off, or a stream HA can't take a still from)
                 HaTile.Kind.CAMERA -> if (shots[t.entities[0]] == null) Look(false, GREY, "Sin imagen")
@@ -185,10 +200,13 @@ class HaWidget : AppWidgetProvider() {
                 HaTile.Kind.TV -> "media_player/toggle"
                 HaTile.Kind.SPEAKER -> "media_player/media_play_pause"
                 HaTile.Kind.CAMERA -> null // HaTap shows it big instead
+                HaTile.Kind.PRESS -> "input_button/press"
+                HaTile.Kind.FLUX -> "rest_command/flux_tile"
             }
             if (service == null || t.entities.isEmpty()) return refresh(app)
+            val body = if (t.kind == HaTile.Kind.FLUX) JSONObject().put("tile", t.flux) else JSONObject().put("entity_id", JSONArray(t.entities))
             Thread {
-                runCatching { Sources.post("${base(app)}/api/services/$service", JSONObject().put("entity_id", JSONArray(t.entities)).toString(), auth(app)) }
+                runCatching { Sources.post("${base(app)}/api/services/$service", body.toString(), auth(app)) }
                     .onFailure { problem = msg(app, it) }
                 refresh(app, 1500); refresh(app, 6000)
             }.start()
@@ -264,12 +282,44 @@ class HaTap : Activity() {
         super.onCreate(b)
         val t = HaWidget.tiles(this).getOrNull(intent.getIntExtra("tile", -1)) ?: return finish()
         if (t.kind == HaTile.Kind.CAMERA) return camera(t)
+        if (t.kind == HaTile.Kind.PRESS && t.open != null) return runThenOpen(t)
         val guard = HaWidget.guardFor(t) ?: run { HaWidget.tap(this, t); return finish() }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Turn off ${t.name}?").setMessage(guard)
             .setPositiveButton("Turn off") { _, _ -> HaWidget.tap(this, t) }
             .setNegativeButton("Cancel", null)
             .setOnDismissListener { finish() }
             .show()
+    }
+
+    /**
+     * Run, then open: presses the button, waits until [HaTile.done] is updated by HA (the job finished), then opens the
+     * page. A small dialog shows meanwhile; Cancel stops waiting (the job keeps running). After 6 minutes it opens anyway.
+     */
+    private fun runThenOpen(t: HaTile) {
+        var waiting = true
+        val d = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(t.name)
+            .setMessage("Running… the page opens when it's done.").setNegativeButton("Cancel", null)
+            .setOnDismissListener { waiting = false; finish() }.show()
+        Thread {
+            fun stamp() = t.done?.let { e -> runCatching { JSONObject(Sources.get("${HaWidget.base(this)}/api/states/$e", HaWidget.auth(this))).optString("last_updated") }.getOrNull() }
+            val before = stamp()
+            val ok = runCatching { Sources.post("${HaWidget.base(this)}/api/services/input_button/press", JSONObject().put("entity_id", JSONArray(t.entities)).toString(), HaWidget.auth(this)) }.isSuccess
+            var finished = t.done == null // no done sensor: open right after the press
+            val end = System.currentTimeMillis() + 6 * 60_000
+            while (ok && waiting && !finished && System.currentTimeMillis() < end) { Thread.sleep(3000); stamp()?.let { if (it != before) finished = true } }
+            HaWidget.refresh(this)
+            runOnUiThread {
+                if (!waiting) return@runOnUiThread
+                when {
+                    !ok -> android.widget.Toast.makeText(this, "Couldn't reach Home Assistant", android.widget.Toast.LENGTH_LONG).show()
+                    else -> {
+                        if (!finished) android.widget.Toast.makeText(this, "Still running: opening the last version", android.widget.Toast.LENGTH_LONG).show()
+                        runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(t.open))) }
+                    }
+                }
+                d.dismiss()
+            }
+        }.start()
     }
 
     /** A camera tile: the camera big, a new still every 2 seconds while it's open; tap or Back closes it. */

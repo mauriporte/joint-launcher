@@ -32,7 +32,8 @@ class HaTiles : Activity() {
     private val kinds = linkedMapOf(
         HaTile.Kind.SWITCH to "On / off", HaTile.Kind.LIGHT to "Light", HaTile.Kind.TEMP to "Temperature",
         HaTile.Kind.IR to "Remote button", HaTile.Kind.TV to "TV (on / off)", HaTile.Kind.SPEAKER to "Speaker (play / pause)",
-        HaTile.Kind.CAMERA to "Camera", HaTile.Kind.RUN to "Scene / script",
+        HaTile.Kind.CAMERA to "Camera", HaTile.Kind.RUN to "Scene / script", HaTile.Kind.PRESS to "Button (run, then open)",
+        HaTile.Kind.FLUX to "Flux tile (start on all devices)",
     )
 
     override fun onCreate(b: Bundle?) {
@@ -64,6 +65,7 @@ class HaTiles : Activity() {
     }
 
     private fun commit() { HaWidget.save(this, tiles); draw() }
+    private val FILE get() = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "mauhome-tiles.json")
 
     private fun draw() {
         list.removeAllViews()
@@ -74,6 +76,19 @@ class HaTiles : Activity() {
         })
         list.addView(LinearLayout(this).apply {
             addView(button("+  Add a tile") { edit(null) })
+            addView(View(this@HaTiles), LinearLayout.LayoutParams(dp(12), 1))
+            // a copy in Downloads: a backup, and how a list with pages/done sensors gets in (edited on a computer)
+            addView(button("Save to Downloads") {
+                runCatching { FILE.writeText(org.json.JSONArray(HaWidget.toJson(tiles)).toString(1)) }
+                    .onSuccess { toast("Saved to Download/${FILE.name}") }.onFailure { toast("Couldn't save: ${it.message}") }
+            })
+            addView(View(this@HaTiles), LinearLayout.LayoutParams(dp(12), 1))
+            addView(button("Load from Downloads") {
+                val loaded = runCatching { HaWidget.fromJson(FILE.readText()) }.getOrNull()
+                if (loaded.isNullOrEmpty()) toast("No tiles in Download/${FILE.name}")
+                else AlertDialog.Builder(this@HaTiles).setMessage("Replace your ${tiles.size} tiles with the ${loaded.size} in Download/${FILE.name}?")
+                    .setPositiveButton("Replace") { _, _ -> tiles = loaded.toMutableList(); commit() }.setNegativeButton("Cancel", null).show()
+            })
             addView(View(this@HaTiles), LinearLayout.LayoutParams(dp(12), 1))
             addView(button("Back to the original tiles") {
                 AlertDialog.Builder(this@HaTiles).setMessage("Replace your tiles with the original ${HaWidget.defaults(this@HaTiles).size}?")
@@ -153,7 +168,8 @@ class HaTiles : Activity() {
                 // keep a strip's other outlets, and the existing warning text, when only the first changes
                 val all = listOf(e) + old?.entities?.drop(1).orEmpty().takeIf { old?.entities?.firstOrNull() == e }.orEmpty()
                 val guard = if (!ask.isChecked) null else old?.guard ?: "Turn off $n?"
-                val t = HaTile(n, icon, kind, all, guard)
+                // copy: an edited tile keeps what this dialog doesn't show (page to open, done sensor, Flux tile)
+                val t = old?.copy(name = n, icon = icon, kind = kind, entities = all, guard = guard) ?: HaTile(n, icon, kind, all, guard)
                 if (index == null) tiles.add(t) else tiles[index] = t
                 commit()
             }

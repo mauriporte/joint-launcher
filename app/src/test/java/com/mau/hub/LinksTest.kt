@@ -390,6 +390,12 @@ class HaWidgetTest {
         assertEquals(HaTile.Kind.values().toSet(), list.map { it.kind }.toSet()) // one of every kind
         assertEquals(list, HaWidget.fromJson(HaWidget.toJson(list)))
         assertEquals("This strip also powers the home server. Turn the whole strip off?", list[0].guard)
+        val flux = list.first { it.kind == HaTile.Kind.FLUX }
+        assertEquals(7, flux.flux)
+        // sensor.flux_tiles: one character per tile, counted from 0 like the BOX's grid
+        assertTrue(HaWidget.look(flux, mapOf("sensor.flux_tiles" to org.json.JSONObject().put("state", "x000000100"))).on)
+        assertEquals("Sin conexión", HaWidget.look(flux, mapOf("sensor.flux_tiles" to org.json.JSONObject().put("state", "1111111x11"))).status)
+        assertEquals("https://example.com/report.html", list.first { it.kind == HaTile.Kind.PRESS }.open)
     }
 }
 

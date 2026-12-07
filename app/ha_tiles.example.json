@@ -7,5 +7,7 @@
  {"name": "Living Room TV", "icon": "tv", "kind": "TV", "entities": ["media_player.living_room_tv"]},
  {"name": "Kitchen Speaker", "icon": "speaker", "kind": "SPEAKER", "entities": ["media_player.kitchen_speaker"]},
  {"name": "Movie Scene", "icon": "movie", "kind": "RUN", "entities": ["scene.movie"]},
- {"name": "Front Door", "icon": "camera", "kind": "CAMERA", "entities": ["camera.front_door"]}
+ {"name": "Front Door", "icon": "camera", "kind": "CAMERA", "entities": ["camera.front_door"]},
+ {"name": "Daily Report", "icon": "monitor", "kind": "PRESS", "entities": ["input_button.daily_report"], "open": "https://example.com/report.html", "done": "sensor.daily_report_done"},
+ {"name": "Visualizer", "icon": "music", "kind": "FLUX", "entities": ["sensor.flux_tiles"], "flux": 7}
 ]
