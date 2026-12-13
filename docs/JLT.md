@@ -1,7 +1,7 @@
 # Joint Launcher Tablet (JLT)
 
-How the tablet version of Joint Launcher was built, what it does, and how to work on it. Written by the A.R.T. Tablet
-session (Android Redesign Team), 25/10/2026.
+What the tablet version of Joint Launcher does and how to work on it. Kept by the A.R.T. Tablet session (Android
+Redesign Team). Earlier versions of this page (with the day-by-day log) are in git history.
 
 ## What it is
 
@@ -16,15 +16,15 @@ backgrounds, a flip clock, Home Assistant and a settings panel for all of it.
 | Package | `com.mau.hub.tablet` |
 | Device | Redmi Pad SE, HyperOS, Android 15, used in landscape |
 | Code | this repository, branch `redesign`, product flavor **`tablet`** |
-| Pull request | mauriporte/joint-launcher#1 (`redesign` → `main`) |
+| Version | 2.5 (versionCode 11); mauriporte/joint-launcher#1 (`redesign` → `main`) is merged |
 | Device notes | `~/.claude/agents/art/tablet.md` and `network.md` (ADB access and house rules) |
 
 ### One codebase, separate apps
 
 The TV, tablet and phone apps are product flavors of one app (`app/build.gradle.kts`, dimension `device`):
 
-- `tv`: `com.mau.hub.redesign` ("Joint Launcher"), what the TV runs. Now owned by the A.R.T. TV session; the TV
-  launcher has moved to its own private repository.
+- `tv`: `com.mau.hub.redesign` ("Joint Launcher"). The TV launcher lives in its own private repository, owned by the
+  A.R.T. TV session.
 - `tablet`: `com.mau.hub.tablet` ("Joint Launcher Tablet").
 - `phone`: owned by the A.R.T. Phone session.
 
@@ -32,15 +32,13 @@ They are separate installs, so the devices never share settings or sign-ins by a
 the two worlds apart with `Hub.touch` (true when the device has no Android TV "leanback" feature): everything
 touch-specific is behind it.
 
-The tablet started as `com.mau.hub.redesign` (same package as the TV). When the apps were split into flavors, the
-tablet moved to `com.mau.hub.tablet`: its settings came over with Backup/Restore, its background pictures through the
-app's inbox folder, and its sign-ins through the Connect page's export/import. The old app was then uninstalled.
-
 ## Building and installing
 
 Tools live in `<android-tools>` (JDK 17, Gradle 8.9). Machine-specific values are in the git-ignored
 `local.properties`: the Jellyfin server, the release signing key and its passwords, and the two Home Assistant
-addresses (`ha.local`, `ha.remote`). None of them are in the repository.
+addresses (`ha.local`, `ha.remote`). The house's tiles, assistant ids and dashboard layout are git-ignored files in
+`app/src/main/assets/` (templates: `app/*.example.json`). None of them are in the repository; public release APKs are
+built from a clean `git archive` so they carry none of them.
 
 ```bash
 export JAVA_HOME="<android-tools>/jdk/jdk-17.0.20.1+1"
@@ -55,8 +53,9 @@ Lessons learned:
   share a run; running it again fixes it.
 - An adb install can stop at "Performing Streamed Install" without finishing. Check
   `dumpsys package com.mau.hub.tablet | grep lastUpdateTime` and install again if it's old.
-- Ask the owner before installing (house rule, see `network.md`). After installing, press Home to restart the launcher
+- After installing, check the default Home is still `com.mau.hub.tablet` (HyperOS sometimes drops it) and press Home
   rather than `am start`/`am force-stop`: starting it as a normal app gives it HyperOS's split-screen handle.
+- `INSTALL_FAILED_USER_RESTRICTED`: retry once; a new app's first install needs the owner to allow "Install via USB".
 
 ## What the tablet has
 
@@ -95,8 +94,9 @@ come from the selected icon pack, with built-in ones as a fallback.
   GeeSports' G stays yellow). Services that aren't installed take their brand colour (Filmin's F is green).
 - **Change icon** picks any icon from any installed pack, searchable, with an option to recolour it in the app's
   colour. Hand-picked icons were reviewed one by one (GeeSports = G, WayCar = car, etc.).
-- **The remote's icon** (the owner's standard, used everywhere): LineX's `ir_remote` D-pad keypad in the accent orange
-  `#E8650A`. Joint Remote (`com.mau.remote`) gets it built in (`IconPacks.OWN`); Change icon still overrides it.
+- **The remote's icon** (the owner's standard, used everywhere): Joint Remote's own icon (v0.6, grey remote with an
+  orange play triangle), read from its plain drawing whatever the pack; Change icon still overrides it. The owner's own
+  apps (`com.mau.*`, `me.mauri.*`) ship a transparent `res/drawable/icon` so HyperOS doesn't box them.
 - The sidebar uses the same icons: pack icons and Joint Launcher's own icon have no grey tile behind them.
 - The Connect page's export also carries each app's icon by app name, so another device (the TV) can show the
   tablet's icons for apps whose package names differ there.
@@ -110,7 +110,7 @@ come from the selected icon pack, with built-in ones as a fallback.
   the grid's grey corner to make the whole grid wider/narrower or taller/shorter. Everything snaps to cells, widgets
   never overlap (a drop on another widget goes to the nearest free spot), and positions are kept separately for
   landscape and portrait. The red ✕ removes a widget.
-- Widgets are tied to the app they were added to: after the move to `com.mau.hub.tablet` they have to be added again.
+- A separate **widget page** (swipe right from Home) holds the assistant and house widgets.
 
 ### Top bar
 
@@ -129,6 +129,11 @@ Left to right:
   black fold line, transparent around. When the time changes, the top leaf folds down onto the new number. Always
   24-hour, with the timezone from Settings. Tap to open a clock app. Settings → Clock → Corner clock can replace it
   with any widget (for example the Flip Clock app's).
+
+### Pinned apps (web apps)
+
+Joint Launcher accepts pinned shortcuts (`PinShortcut.kt`): a browser's "Add to home screen" or the owner's Web Apps app
+adds them, and they show with the apps, with their own icon (a picked pack icon too). Hold menu → Remove unpins.
 
 ### Sidebar
 
@@ -163,11 +168,20 @@ otherwise; both come from `local.properties`. You sign in once inside the sectio
 The owner's Google Home widget, button for button, run by Home Assistant (`HaWidget.kt`): see-through tiles with coloured
 outlines, padlocked server plugs ask before turning off, columns follow the widget's width. It reads HA's REST API
 with a long-lived token saved on the Connect page (Home Assistant section). Tiles without a sure HA match are grey
-"Sin asignar" placeholders. A.R.T. Phone extended it to 36 tiles with cameras.
+"Sin asignar" placeholders. Camera tiles show a still and open it big.
 
 **Tile editor** (`HaTiles.kt`): the widget's pencil, or Settings → Home → MauHome widget. Add a tile by picking any HA
 device from a searchable list (accents ignored), rename it, change its icon and what a tap does, ask before turning it
 off, reorder, remove, or go back to the original tiles. Saved in prefs `ha_tiles`; the widget redraws at once.
+**Save to / Load from Downloads** (`Download/mauhome-tiles.json`) backs the list up and brings in fields the dialog
+doesn't show. Tile kinds: on/off, light, temperature, remote button, TV, speaker, camera, scene/script, **button (run,
+then open)** (presses an `input_button`, waits until its "done" sensor updates, then opens a page) and **Flux tile**
+(`rest_command.flux_tile`, lit from `sensor.flux_tiles`, one character per tile counted from 0).
+
+### MauHome Acciones widget
+
+Run-once actions in MauHome's look (`ActionsWidget.kt`, tiles from git-ignored `assets/actions_tiles.json`): input_button
+presses, automations triggered with `skip_condition`, a Flux tile, an Open pill for page tiles, and a mode row.
 
 ### Home Herald widget
 
@@ -175,6 +189,13 @@ The house's daily paper from HA's `sensor.home_herald` (`HeraldWidget.kt`), read
 out like its HA page and in the same font (Gelasio, Georgia's free twin, also embedded in the page): masthead with
 the round logo, night/day and EN/ES switches, numbers 4 across, watch box, briefs. Keeps the last edition when HA is
 away; a tap opens it in the HA app. The owner approved the look (no blackletter masthead).
+
+### Assistant and player widgets
+
+- **Luna / Jarvis**: chat and voice widgets per assistant (`Jarvis.kt`; ids from git-ignored `assets/assistants.json`).
+- **PTT con Luna** (`Ptt.kt`): push-to-talk, as a panel or as the button itself on the widget page; tap-tap or hold,
+  slide to cancel, 30 s limit, nothing sent during the learning window; Joint Remote plays the answers.
+- **Global Player**: Joint Remote's players on every device, from its local API.
 
 ### Other details
 
@@ -184,8 +205,10 @@ away; a tap opens it in the HA app. The owner approved the look (no blackletter 
 - The launcher is the tablet's default Home app and is declared non-resizable (no split-screen handle on it).
 - More football leagues in the GeeSports row: Premier League, Ligue 1, Bundesliga, Champions League, Europa League,
   Euros and qualifiers, Libertadores.
-- Gestures (added later, commit 5006c95): finger right opens the widget page, finger left opens Beeper, double-tap on
-  empty space; each set in Settings → Gestures.
+- Gestures: finger right opens the widget page, finger left opens Beeper, double-tap on empty space; each set in
+  Settings → Gestures. A swipe from the left edge goes Back in other apps (accessibility service "Joint Launcher Home
+  button"; it switches itself back on after updates when WRITE_SECURE_SETTINGS is granted).
+- Search results take the focus, matching apps first.
 
 ## Design
 
@@ -201,30 +224,11 @@ away; a tap opens it in the HA app. The owner approved the look (no blackletter 
 are left out), app search, widget placement (nearest free spot), the weather and geocoding parsers, icon colour,
 row order and the content parsers.
 
-## Not done / known gaps
+## Open items
 
-- 25/10/2026: the owner called the tablet **a success**. Everything below is optional.
-- Not yet tried on screen: the remote cards upright (one at a time), and press-and-hold on a remote button.
-- MauHome tiles: HA admin helps the owner set them up in the tile editor when the owner brings it up (no reminders).
-- The pull request into `main` is open, waiting for the owner to merge it; the version is still 2.0 (build 6).
+- The owner called the tablet **a success** (25/10/2026); everything here is optional.
+- Not yet tried on screen: the remote cards upright, and press-and-hold on a remote button.
 - New apps installed later don't get icons on the TV until another export/import (no in-app button).
-
-## Day log, 25/10/2026
-
-- Joint Remote's icon: LineX `ir_remote` in the launcher orange, the remote's icon everywhere.
-- MauHome widget (Google Home buttons through HA), then A.R.T. Phone's 36 tiles with cameras; HA token on the Connect page.
-- Phone flavor and the TV work merged into `redesign`; the tablet checked after each merge.
-- Lock screen picture from the background; Lock app and App lock on the tablet.
-- Home Herald widget, matched to its HA page in the same font; HA admin made the page use the same fonts.
-- MauHome tile editor. The corner flip clock now flips even with the tablet's animations switched off (it times
-  itself instead of relying on Android's animation setting, which is at 0 on the tablet).
-- Joint Remote keeps its own (v0.6) icon in the launcher, any pack.
-- Joint Remote's icon read from its plain drawing (no HyperOS white or black box); the tile editor hides the bars too.
-- Opened as an app while it's Home, the launcher hands over to Home (no stray copy with HyperOS's "•••" handle).
-- Wallpaper top-edge line cleaned; the same picture on the lock screen.
-- Two remote cards (Joint Remote's widget each) from top-bar buttons named after their device: side by side when
-  turned, one at a time upright; pin, outer-edge close arrow, own % solid; press and hold a button to change device.
-- Home button service restore made safe right after updates (shared code; matters on the TV).
 
 ## Decisions the owner made along the way
 
