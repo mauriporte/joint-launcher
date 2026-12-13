@@ -47,8 +47,8 @@ adb -s <phone>:5555 shell input keyevent KEYCODE_HOME
 - In Git Bash set `MSYS_NO_PATHCONV=1` for adb commands with phone paths, and give adb Windows paths (`C:/...`) for
   local files.
 - After a reboot, adb on port 5555 only comes back once wireless debugging is on and `adb tcpip 5555` has run.
-- Never screenshot the phone to check the app: read the app's own nodes from `uiautomator dump`, then delete the
-  dump file.
+- To check the app, read its nodes from `uiautomator dump` (then delete the dump). A screenshot is fine when the
+  screen itself has to be seen; delete it afterwards and never copy it anywhere.
 - Signing: `release.*` lines in `local.properties` (not in git). Without them release builds stay unsigned.
 - Releases are tagged `phone-vX.Y` (first: `phone-v2.2`, versionCode 8) and are not marked Latest. The public APK is
   built from a fresh clone whose `local.properties` has only `sdk.dir` and the `release.*` lines, so it carries no
