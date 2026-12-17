@@ -26,7 +26,7 @@ class Sidebar(private val a: MainActivity) {
     val panel = ScrollView(a).apply {
         isFillViewport = true; isVerticalScrollBarEnabled = false
         visibility = View.GONE
-        setBackgroundColor(0xFF050505.toInt()) // solid panel (fully: the section icons it covers mustn't show through); the content behind is dimmed
+        setBackgroundColor(0xFF000000.toInt()) // solid panel (fully: the section icons it covers mustn't show through); the content behind is dimmed
         addView(rail)
     }
     val dim = View(a).apply {

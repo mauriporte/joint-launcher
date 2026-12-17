@@ -531,7 +531,7 @@ class Dashboard(private val a: MainActivity) {
         val vh = if (v.isNotEmpty()) textH(v, fv) else 0f
         val nh = textH(name, fn, true, tw, 2)
         val ny = y + h - ip - vh - nh
-        if (cam != null) round(c, x + ip * 2 / 3, ny - 4, w - ip * 4 / 3, nh + vh + 8, rad / 2, rgba("#050505", 0.6f))
+        if (cam != null) round(c, x + ip * 2 / 3, ny - 4, w - ip * 4 / 3, nh + vh + 8, rad / 2, rgba("#000000", 0.6f))
         c.save(); c.clipRect(x, y, x + w, y + h)
         text(c, name, fn, if (lit) Color.WHITE else rgba("#9e9e9e"), x + ip, ny, tw, 2, true)
         if (v.isNotEmpty()) text(c, v, fv, if (lit) rgba(hue) else rgba("#8a8a8e"), x + ip, y + h - ip - vh, tw)
@@ -650,7 +650,7 @@ class Dashboard(private val a: MainActivity) {
         val kind = sv.optString("kind"); val screens = sv.has("screens")
         val pw = min(w * (if (screens || kind == "security") 0.62f else 0.5f), 560f)
         val px = w - pw; val pad = 16f
-        fill.color = rgba("#050505", if (kind == "globalplayer") 1f else 0.9f); c.drawRect(px, 0f, w, h, fill) // the see-through widget needs a solid backdrop
+        fill.color = rgba("#000000", if (kind == "globalplayer") 1f else 0.9f); c.drawRect(px, 0f, w, h, fill) // the see-through widget needs a solid backdrop
         hit(px, 0f, pw, h) {}
         val data = pdata[sv.optString("name")]
         val apps = sv.optJSONArray("apps").objs()
@@ -697,7 +697,7 @@ class Dashboard(private val a: MainActivity) {
                                 cv.drawBitmap(img, 0f, 0f, fill.apply { color = Color.WHITE }); cv.restore()
                             } else text(cv, "No picture", 12f, rgba("#8a8a8e"), cx + cw / 2 - 30, y + hh / 2 - 7)
                             val nm = cam.optString("name")
-                            round(cv, cx + 6, y + hh - 26, textW(nm, 12f, true) + 14, 20f, 8f, rgba("#050505", 0.7f))
+                            round(cv, cx + 6, y + hh - 26, textW(nm, 12f, true) + 14, 20f, 8f, rgba("#000000", 0.7f))
                             text(cv, nm, 12f, Color.WHITE, cx + 13, y + hh - 24, bold = true)
                         }
                     }))
@@ -874,7 +874,7 @@ class Dashboard(private val a: MainActivity) {
             val w = width / d; val h = height / d
             hits.clear(); scrolls.clear()
             c.save(); c.scale(d, d)
-            c.drawColor(rgba("#050505", glass * 0.006f)) // the dim layer the slider thickens
+            c.drawColor(rgba("#000000", glass * 0.006f)) // the dim layer the slider thickens
             if (tiles.isEmpty()) {
                 text(c, "No dashboard: this build has no assets/overlay.json (the desktop dashboard's file).", 16f, rgba("#8a8a8e"), 24f, 24f, w - 48)
                 hit(0f, 0f, w, h, ::close)
@@ -891,7 +891,7 @@ class Dashboard(private val a: MainActivity) {
             drawSide(c, side[0], side[1], side[2], side[3], k)
             if (msg.isNotEmpty()) { // a message (a confirmation's text, an error) floats over the top of the grid
                 val mw = textW(msg, 13f, true) + 28; val mh = 28f; val mx = (side[0] - mw) / 2
-                round(c, mx, PAD + 4, mw, mh, mh / 2, rgba("#050505", 0.85f))
+                round(c, mx, PAD + 4, mw, mh, mh / 2, rgba("#000000", 0.85f))
                 ring(c, mx, PAD + 4, mw, mh, mh / 2, 1.5f, rgba(ACCENT))
                 text(c, msg, 13f, rgba(ACCENT), mx + 14, PAD + 4 + (mh - textH(msg, 13f, true)) / 2, bold = true)
             }
@@ -1071,7 +1071,7 @@ class Dashboard(private val a: MainActivity) {
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
         // the desktop's ws-scrcpy look (art-desktop-windows main.cjs SCRCPY_CSS); buttons shrink with the frame (7vh each)
-        val SCRCPY_CSS get() = "::-webkit-scrollbar{display:none}html,body{overflow:hidden!important;background:#000}.control-buttons-list{overflow:hidden!important;justify-content:space-evenly;align-items:center;padding:.3rem 0;box-sizing:border-box;background:#000!important}.control-button{margin:0!important;flex-shrink:1;width:min(1.95rem,7vh)!important;height:min(1.95rem,7vh)!important;border-radius:999px;background:#1C1C1E!important;opacity:1!important;display:flex;align-items:center;justify-content:center}.control-button>svg{fill:#d8d8d8!important;width:60%;height:60%}.control-button:active{background:${ACCENT}!important}.control-button:active>svg{fill:#050505!important}.control-wrapper>label{margin:0!important;flex-shrink:1;width:min(1.95rem,7vh);height:min(1.95rem,7vh);border-radius:999px;background:#1C1C1E;display:flex!important;align-items:center;justify-content:center}.control-wrapper>label>svg{fill:#d8d8d8!important;width:60%;height:60%}.control-wrapper>input:checked+label{background:${ACCENT}}.control-wrapper>input:checked+label>svg{fill:#050505!important}"
+        val SCRCPY_CSS get() = "::-webkit-scrollbar{display:none}html,body{overflow:hidden!important;background:#000}.control-buttons-list{overflow:hidden!important;justify-content:space-evenly;align-items:center;padding:.3rem 0;box-sizing:border-box;background:#000!important}.control-button{margin:0!important;flex-shrink:1;width:min(1.95rem,7vh)!important;height:min(1.95rem,7vh)!important;border-radius:999px;background:#1C1C1E!important;opacity:1!important;display:flex;align-items:center;justify-content:center}.control-button>svg{fill:#d8d8d8!important;width:60%;height:60%}.control-button:active{background:${ACCENT}!important}.control-button:active>svg{fill:#000000!important}.control-wrapper>label{margin:0!important;flex-shrink:1;width:min(1.95rem,7vh);height:min(1.95rem,7vh);border-radius:999px;background:#1C1C1E;display:flex!important;align-items:center;justify-content:center}.control-wrapper>label>svg{fill:#d8d8d8!important;width:60%;height:60%}.control-wrapper>input:checked+label{background:${ACCENT}}.control-wrapper>input:checked+label>svg{fill:#000000!important}"
         const val SCRCPY_BAR = 52f
         const val SCROLLBAR = 14f // the panels' scrollbar strip (dp) // ws-scrcpy's button column at the frame's right (dp)
 
