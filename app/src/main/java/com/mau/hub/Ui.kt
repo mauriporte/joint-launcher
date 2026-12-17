@@ -14,7 +14,7 @@ import android.widget.Toast
 
 // ---- colours ----
 
-internal const val BG = 0xFF050505.toInt()           // near-black, Netflix TV style
+internal const val BG = 0xFF000000.toInt()           // pure AMOLED black (the owner, 14/12: phones and tablets)
 // ACCENT (the adjustable A.R.T. accent) lives in Accent.kt
 internal const val TEXT_SOFT = 0xFFC9CBD3.toInt()    // descriptions
 internal const val TEXT_MUTED = 0xFF9A9DA8.toInt()   // meta lines
@@ -119,4 +119,4 @@ internal class FadedImage(c: Context) : ImageView(c) {
     }
 }
 
-internal fun fade() = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(BG, 0xEB050505.toInt(), 0x00050505))
+internal fun fade() = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(BG, 0xEB000000.toInt(), 0x00000000))
